@@ -11,7 +11,7 @@ from pathlib import Path
 
 from agents import answer_agent, critic_agent, judge_agent, refiner_agent
 from config import DEBATE_ROUNDS, LOG_DIR, MAX_ROUNDS, MIN_ROUNDS, OLLAMA_JUDGE_MODEL, OLLAMA_MODEL
-from rag import retrieve
+from rag import retrieve, retrieve_from_document
 from scoring import score_answers, score_leader
 from utils import LLMError, call_llm
 
@@ -19,6 +19,10 @@ SIDES = ("logical", "creative")
 MAX_QUESTION_CHARS = 2000
 MAX_ANSWER_CHARS = 1000
 MAX_ANSWER_SENTENCES = 6
+DOCUMENT_RULE = (
+    "The user attached a document and wants answers from it. These are excerpts from it. "
+    "Base the answer on them. If they do not contain the answer, say so instead of guessing."
+)
 
 # A sentence ends at . ! or ? before whitespace, but "1. First item" does not end one.
 _SENTENCE_END = re.compile(r"(?<=[^\d\s][.!?])\s+")
@@ -34,7 +38,7 @@ _META_PREFIX = re.compile(
 # "Note: ..." is kept.
 _EDIT_NOTE = re.compile(
     r"\n\s*[(*]*(?:Note:?\**:?\s+I(?:'ve)?\s"
-    r"|I(?:'ve| have)?\s+(?:rewrote|rewritten|revised|condensed|refined|improved)\s+the\s).*\Z",
+    r"|I(?:'ve| have)?\s+(?:rewrote|rewritten|revised|condensed|refined|improved|added|kept)\s).*\Z",
     re.IGNORECASE | re.DOTALL,
 )
 _LEADING_HEADING = re.compile(r"^\s*#{1,6}\s[^\n]*\n+")
@@ -168,14 +172,20 @@ def _final_decision(verdict, scores):
     }
 
 
-def iter_debate(question, rounds=DEBATE_ROUNDS, model=None, log_dir=LOG_DIR):
-    """Run a debate and yield progress events (dicts with a "type" key)."""
+def iter_debate(question, rounds=DEBATE_ROUNDS, model=None, log_dir=LOG_DIR, document=None):
+    """Run a debate and yield progress events (dicts with a "type" key).
+
+    `document` is the result of documents.read_document(). When given, it replaces the
+    local knowledge base as the source of context.
+    """
     question = validate_request(question, rounds)
     model = model or OLLAMA_MODEL
     judge_model = OLLAMA_JUDGE_MODEL or model
 
-    sources = retrieve(question)
+    sources = retrieve_from_document(question, document) if document else retrieve(question)
     context = "\n\n".join(source["text"] for source in sources)
+    if document:
+        context = f"{DOCUMENT_RULE}\n\n{context}"
     record = {
         "timestamp": datetime.now().isoformat(timespec="seconds"),
         "status": "failed",
@@ -183,13 +193,14 @@ def iter_debate(question, rounds=DEBATE_ROUNDS, model=None, log_dir=LOG_DIR):
         "model": model,
         "judge_model": judge_model,
         "rounds_requested": rounds,
+        "document": document["name"] if document else None,
         "sources": sources,
         "initial_answers": {},
         "opening_verdict": None,
         "rounds": [],
         "final": None,
     }
-    yield {"type": "context", "sources": sources}
+    yield {"type": "context", "sources": sources, "document": record["document"]}
 
     try:
         answers = {}

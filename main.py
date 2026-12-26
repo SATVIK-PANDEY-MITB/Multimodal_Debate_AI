@@ -1,10 +1,12 @@
 """Command line entry point: debates by default, image analysis with "cv"."""
 import argparse
 import sys
+from pathlib import Path
 
 from config import DEBATE_ROUNDS, LOG_DIR, MAX_ROUNDS, MIN_ROUNDS, OLLAMA_MODEL, OLLAMA_VISION_MODEL
 from cv_tools import VALID_CV_MODES, run_cv_mode
 from debate import SIDES, iter_debate
+from documents import DOCUMENT_TYPES, read_document
 from scoring import CRITERIA
 from utils import LLMError
 
@@ -52,14 +54,14 @@ def _print_round(event):
     _print_verdict(event["verdict"])
 
 
-def run_system(question, rounds=DEBATE_ROUNDS, model=None, log_dir=LOG_DIR):
+def run_system(question, rounds=DEBATE_ROUNDS, model=None, log_dir=LOG_DIR, document=None):
     """Run a debate, print it as it happens and return the full record."""
-    for event in iter_debate(question, rounds=rounds, model=model, log_dir=log_dir):
+    for event in iter_debate(question, rounds=rounds, model=model, log_dir=log_dir, document=document):
         kind = event["type"]
         if kind == "status":
             print(f"... {event['message']}", file=sys.stderr, flush=True)
         elif kind == "context":
-            names = ", ".join(source["source"] for source in event["sources"])
+            names = ", ".join(dict.fromkeys(source["source"] for source in event["sources"]))
             print(f"Retrieved context: {names or 'none (no relevant document)'}")
         elif kind == "initial":
             print("\n=== OPENING ANSWERS ===")
@@ -95,10 +97,14 @@ def _run_debate_cli(argv):
         help=f"Debate rounds (default: {DEBATE_ROUNDS})",
     )
     parser.add_argument("--model", default=None, help=f"Text model (default: {OLLAMA_MODEL})")
+    parser.add_argument("--document", type=Path, help=f"Answer from this file ({', '.join(DOCUMENT_TYPES)})")
     parser.add_argument("--log-dir", default=LOG_DIR, help="Folder for the JSON debate log")
     args = parser.parse_args(argv)
+    if args.document and not args.document.is_file():
+        raise ValueError(f"Document not found: {args.document}")
+    document = read_document(args.document.name, args.document.read_bytes()) if args.document else None
     question = " ".join(args.question) or input("Ask a question: ")
-    run_system(question, rounds=args.rounds, model=args.model, log_dir=args.log_dir)
+    run_system(question, rounds=args.rounds, model=args.model, log_dir=args.log_dir, document=document)
 
 
 def main(argv=None):

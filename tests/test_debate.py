@@ -96,6 +96,15 @@ class DebateTests(unittest.TestCase):
         for name in ("../config.py", "debate_..\\x.json", "debate_missing.json"):
             self.assertIsNone(debate.load_debate(name, self.log_dir))
 
+    def test_document_replaces_the_knowledge_base(self):
+        document = {"name": "fees.txt", "text": "Fees are 40."}
+        result = self.run_debate(rounds=1, document=document)[-1]["result"]
+        self.mocks["retrieve"].assert_not_called()
+        self.assertEqual((result["document"], result["sources"][0]["text"]), ("fees.txt", "Fees are 40."))
+        context = self.mocks["answer_agent"].call_args.args[0]
+        self.assertIn("Fees are 40.", context)
+        self.assertIn("say so instead of guessing", context)
+
     def test_missing_critique_keeps_the_answer(self):
         self.mocks["critic_agent"].side_effect = [None, CRITIQUE]
         answers = self.run_debate(rounds=1)[-1]["result"]["rounds"][0]["answers"]

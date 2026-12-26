@@ -37,7 +37,19 @@ class WebTests(unittest.TestCase):
         response = self.client.post("/api/debate", json={"question": " q ", "rounds": 2, "model": "m"})
         events = [json.loads(line) for line in response.text.splitlines()]
         self.assertEqual([e["type"] for e in events], ["status", "done"])
-        run.assert_called_once_with("q", rounds=2, model="m")
+        run.assert_called_once_with("q", rounds=2, model="m", document=None)
+
+    @patch("web.iter_debate", return_value=iter([{"type": "done"}]))
+    def test_attached_document_reaches_the_debate(self, run):
+        form = {"question": "q", "rounds": "2", "document": (io.BytesIO(b"Fees are 40."), "fees.txt")}
+        self.assertEqual(self.client.post("/api/debate", data=form).status_code, 200)
+        run.assert_called_once_with("q", rounds=2, model=None, document={"name": "fees.txt", "text": "Fees are 40."})
+
+    def test_bad_document_is_rejected(self):
+        for name, data in (("a.exe", b"x"), ("a.pdf", b"not a pdf"), ("a.docx", b"no"), ("a.txt", b"  ")):
+            with self.subTest(name):
+                form = {"question": "q", "document": (io.BytesIO(data), name)}
+                self.assertEqual(self.client.post("/api/debate", data=form).status_code, 400)
 
     @patch("web.iter_debate", side_effect=LLMError("Cannot reach Ollama"))
     def test_debate_failure_becomes_an_error_event(self, _run):

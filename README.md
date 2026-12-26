@@ -1,8 +1,12 @@
 # Multimodal Debate AI
 
 [![Tests](https://github.com/SATVIK-PANDEY-MITB/Multimodal_Debate_AI/actions/workflows/tests.yml/badge.svg)](https://github.com/SATVIK-PANDEY-MITB/Multimodal_Debate_AI/actions/workflows/tests.yml)
+[![Python 3.10+](https://img.shields.io/badge/python-3.10%2B-blue)](https://www.python.org)
+[![License: MIT](https://img.shields.io/badge/license-MIT-green)](LICENSE)
 
 Two AI agents answer the same question, a critic reviews them, they revise, and a judge picks the stronger answer. It also describes, reads and questions images. Everything runs locally through [Ollama](https://ollama.com): no paid API and no data leaving your machine.
+
+**[Try the demo](https://satvik-pandey-mitb.github.io/Multimodal_Debate_AI/)**: recorded runs in the real interface, nothing to install. To ask your own questions, [run it locally](#setup).
 
 ![Debate result showing the winning answer, the judge's reason and the scores per round](docs/screenshots/debate-result.png)
 
@@ -16,6 +20,7 @@ A single prompt gives you a single answer and no sense of its weak points. This 
 - **Web interface** that streams each round as it finishes, plus a **command line interface** on the same backend
 - **Fairer judging**: the order of the two answers alternates between verdicts, and a separate judge model can be set
 - **Past debates** can be reopened in the browser without running the model again
+- **Ask about your own document**: attach a PDF, Word, text or Markdown file and the debate answers from it
 - **Local document retrieval** that adds context from `docs/` only when a document is relevant
 - **Five image modes**: describe, OCR, question answering, classification and chart analysis
 - **Structured model output**: judge, critic and score replies are requested through JSON schemas and validated
@@ -32,6 +37,8 @@ All screenshots show real runs with `llama3` and `moondream`.
 | **Start a debate** or reopen a past one | **Inside a round**: revised answers, scores and the critique behind each revision |
 | ![Image tab with a generated description of a puppy](docs/screenshots/image-description.png) | ![OCR result for the sample chart](docs/screenshots/image-ocr.png) |
 | **Image description** of the bundled `dog.png` | **OCR** on the bundled `chart.png`: the title is read, the axis labels are missed |
+| ![Debate answered from an attached PDF](docs/screenshots/document-debate.png) | ![Debate in progress](docs/screenshots/debate-running.png) |
+| **Ask about a document**: the answer comes from an attached PDF (a made-up library guide) | **Live progress** while the agents work |
 | ![Notice explaining that Ollama is not reachable](docs/screenshots/ollama-offline.png) | <img src="docs/screenshots/debate-mobile.png" alt="Debate result on a phone-sized screen" width="260"> |
 | **Ollama offline** (pointed at an unused port): what is wrong and how to fix it | **Mobile layout** |
 
@@ -66,6 +73,8 @@ flowchart LR
     CLI --> V[cv_tools.py]
     WEB --> V
     D --> RAG[rag.py]
+    CLI --> DOC[documents.py]
+    WEB --> DOC
     D --> A[agents.py]
     D --> SC[scoring.py]
     A --> U[utils.py]
@@ -77,7 +86,7 @@ flowchart LR
 
 `debate.py` yields an event after each step. The CLI prints those events and the web server streams them to the browser as newline-delimited JSON, so both show exactly the same debate.
 
-**Tech stack:** Python, Flask, Requests, Pillow, python-dotenv, Ollama, and plain HTML/CSS/JavaScript with no build step.
+**Tech stack:** Python, Flask, Requests, Pillow, pypdf, python-dotenv, Ollama, and plain HTML/CSS/JavaScript with no build step.
 
 ```text
 Multimodal_Debate_AI/
@@ -87,12 +96,14 @@ Multimodal_Debate_AI/
 ├── debate.py                    Debate orchestration and logging
 ├── agents.py                    Answer, Critic, Refiner and Judge prompts
 ├── scoring.py                   Score both answers
+├── documents.py                 Read attached PDF, Word and text files
 ├── rag.py                       Document retrieval
 ├── cv_tools.py                  Image modes
 ├── utils.py                     Ollama client and error handling
 ├── config.py                    Settings from the environment or .env
 ├── docs/                        Knowledge base (*.txt) and screenshots/
 ├── examples/sample_debate.json  Log of a real debate
+├── demo/                        Source of the online demo and its recordings
 ├── evaluation/                  Debate vs. single answer: script, questions, results
 ├── .github/workflows/tests.yml  Runs the tests on every push
 ├── tests/                       Automated tests (no model needed)
@@ -100,6 +111,7 @@ Multimodal_Debate_AI/
 ├── create_chart.py              Regenerates chart.png (needs matplotlib and numpy)
 ├── requirements.txt             Required packages
 ├── requirements-embeddings.txt  Optional semantic retrieval
+├── LICENSE                      MIT License
 └── .env.example                 Settings template
 ```
 
@@ -171,10 +183,11 @@ Open <http://127.0.0.1:5000>. The server accepts connections from your own compu
 ```bash
 python main.py "What is the difference between recursion and iteration?"
 python main.py --rounds 1 --model llama3 "Why does binary search need sorted data?"
+python main.py --document guide.pdf "What is the late fee?"
 python main.py                    # asks for a question
 ```
 
-Options: `--rounds`, `--model`, `--log-dir`. Results go to stdout, progress and errors to stderr, and the exit code is 1 on failure.
+Options: `--rounds`, `--model`, `--document`, `--log-dir`. Results go to stdout, progress and errors to stderr, and the exit code is 1 on failure.
 
 ### Images
 
@@ -188,9 +201,15 @@ python main.py cv --image chart.png --mode chart --question "In which month were
 
 Any format Pillow can open works. Images are converted to PNG, transparent areas become white, and large images are scaled down to 1600 pixels.
 
+## Your own documents
+
+Use **Attach document** in the web interface or `--document` on the command line. Supported: `.pdf`, `.docx`, `.txt` and `.md`, up to 15 MB in the browser and 400,000 characters of text.
+
+Long documents are split into passages, and the 4 most relevant to the question are given to the agents. You can open them under the result to check the answer. If nothing matches, as with "Summarize this", the beginning of the document is used, so **summaries of long files cover only their first pages**. Scanned PDFs contain images instead of text and cannot be read. The file itself is not stored, but the passages used are saved in the debate log.
+
 ## Retrieval
 
-Put `.txt` files in `docs/` to extend the knowledge base; three short samples are included. The best match is passed to the agents and shown in the results.
+When no document is attached, the agents can use a small shared knowledge base. Put `.txt` files in `docs/` to extend the knowledge base; three short samples are included. The best match is passed to the agents and shown in the results.
 
 - **`keyword`** (default) needs no extra packages. A document counts as relevant when the question names its topic (its file name) or shares at least two meaningful words with it.
 - **`embedding`** matches by meaning, using `all-MiniLM-L6-v2`. It installs PyTorch and downloads the model on first use, so it is opt-in: run `pip install -r requirements-embeddings.txt` and set `RETRIEVAL_MODE=embedding`.
@@ -203,7 +222,7 @@ When nothing is relevant, no context is added and the agents rely on the model's
 python -m unittest discover -s tests -v
 ```
 
-Model calls are mocked, so Ollama is not needed. The suite covers debate flow and winner selection, malformed model output, connection failures, retrieval, image handling, the CLI and the web API. It does not measure how good the model's answers are.
+Model calls are mocked, so Ollama is not needed. The suite covers debate flow and winner selection, malformed model output, connection failures, retrieval, document reading, image handling, the CLI and the web API. It does not measure how good the model's answers are.
 
 ## Does debating help?
 
@@ -222,6 +241,10 @@ The questions, every answer and the grades are in [evaluation/](evaluation/). Gr
 python evaluation/evaluate.py --rounds 1
 ```
 
+## Online demo
+
+GitHub Pages can only host static files, and the models need a computer with enough memory, so the [demo](https://satvik-pandey-mitb.github.io/Multimodal_Debate_AI/) replays recorded runs. It uses the same page and scripts as the real app; only the network calls are replaced ([demo/demo.js](demo/demo.js)). `python demo/build.py` builds it into `site/`, which is published on the `gh-pages` branch.
+
 ## Troubleshooting
 
 | Problem | Fix |
@@ -239,10 +262,19 @@ python evaluation/evaluate.py --rounds 1
 - The judge sees the two answers in alternating order, but a single verdict can still be affected by position.
 - **`moondream` is small and unreliable on charts and dense text.** On the bundled chart it read the title correctly but called a rising line a decline and named July as the best month on an axis that runs from 1 to 5. Try a larger vision model through `OLLAMA_VISION_MODEL` for that kind of image.
 - A debate makes roughly 6 to 8 model calls per round, so it is slow on modest hardware. As one data point, two-round debates with `llama3` took between 2.5 and 4.5 minutes on a laptop with a 6 GB RTX 3050.
-- Keyword retrieval does not understand synonyms, and whole documents are passed as context, so keep them short.
+- Keyword retrieval does not understand synonyms, and files in `docs/` are passed whole, so keep them short.
 
-Possible next steps: a larger evaluation set, splitting long documents, and comparing different judge models.
+Possible next steps: a larger evaluation set, full summaries of long documents, and comparing different judge models.
 
-## Author
+## License
 
-**Satvik Pandey**, GitHub: [@SATVIK-PANDEY-MITB](https://github.com/SATVIK-PANDEY-MITB)
+The code is available under the [MIT License](LICENSE): you may use, change and share it if you keep the copyright notice. The models are downloaded separately and have their own terms, such as the [Meta Llama 3 license](https://www.llama.com/llama3/license/).
+
+## About me
+
+**Satvik Pandey**
+
+I built this project to explore how language models behave when they have to defend, criticize and revise their own answers. It brings together multi-agent orchestration, document retrieval, vision models, prompt and output validation, a web interface and automated testing, all on a normal laptop.
+
+- GitHub: [@SATVIK-PANDEY-MITB](https://github.com/SATVIK-PANDEY-MITB)
+- Questions or ideas: [open an issue](https://github.com/SATVIK-PANDEY-MITB/Multimodal_Debate_AI/issues)

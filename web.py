@@ -9,6 +9,7 @@ from config import (
 )
 from cv_tools import VALID_CV_MODES, run_cv_mode
 from debate import MAX_QUESTION_CHARS, iter_debate, list_debates, load_debate, validate_request
+from documents import DOCUMENT_TYPES, read_document
 from utils import LLMError, backend_status, is_installed
 
 SAMPLE_IMAGES = ("dog.png", "chart.png")
@@ -40,6 +41,7 @@ def status():
         vision_model=OLLAMA_VISION_MODEL,
         vision_model_ready=is_installed(OLLAMA_VISION_MODEL, backend["vision_models"]),
         rounds={"default": DEBATE_ROUNDS, "min": MIN_ROUNDS, "max": MAX_ROUNDS},
+        document_types=DOCUMENT_TYPES,
         max_question_chars=MAX_QUESTION_CHARS,
     )
 
@@ -57,16 +59,25 @@ def saved_debate(name):
 
 @app.post("/api/debate")
 def debate():
-    """Stream debate events as newline-delimited JSON."""
-    data = request.get_json(silent=True)
+    """Stream debate events as newline-delimited JSON.
+
+    Accepts JSON, or a multipart form when a document is attached.
+    """
+    upload = request.files.get("document")
+    data = request.form.to_dict() if request.form else request.get_json(silent=True)
     if not isinstance(data, dict):
         return jsonify(error="Send a JSON object with a question."), 400
     rounds = data.get("rounds", DEBATE_ROUNDS)
     model = data.get("model") or None
+    document = None
     try:
+        if request.form and str(rounds).isdigit():
+            rounds = int(rounds)
         question = validate_request(data.get("question"), rounds)
         if model is not None and not isinstance(model, str):
             raise ValueError("Model must be a name.")
+        if upload and upload.filename:
+            document = read_document(upload.filename, upload.read())
     except ValueError as error:
         return jsonify(error=str(error)), 400
 
@@ -74,7 +85,7 @@ def debate():
         # The response has already started, so failures travel as events. If the
         # browser disconnects, the debate stops before its next model call.
         try:
-            for event in iter_debate(question, rounds=rounds, model=model):
+            for event in iter_debate(question, rounds=rounds, model=model, document=document):
                 yield json.dumps(event) + "\n"
         except (LLMError, RuntimeError, OSError) as error:
             app.logger.warning("Debate failed: %s", error)
@@ -109,7 +120,7 @@ def image():
 
 @app.errorhandler(413)
 def too_large(_error):
-    return jsonify(error="The image is larger than 15 MB."), 413
+    return jsonify(error="The file is larger than 15 MB."), 413
 
 
 if __name__ == "__main__":

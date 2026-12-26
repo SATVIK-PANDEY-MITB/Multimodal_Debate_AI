@@ -29,6 +29,12 @@
         <div class="controls">
           <label>Model <select id="debate-model"></select></label>
           <label>Rounds <select id="rounds"></select></label>
+          <span class="attach">
+            <input type="file" id="document" accept=".pdf,.docx,.txt,.md" aria-label="Attach a document">
+            <button type="button" id="attach" class="plain">Attach document</button>
+            <span id="document-name"></span>
+            <button type="button" id="detach" class="plain" hidden>Remove</button>
+          </span>
           <span class="spacer"></span>
           <button type="button" id="back" class="plain" hidden>Past debates</button>
           <button type="button" id="stop" class="plain" hidden>Stop</button>
@@ -38,6 +44,7 @@
 
       <div id="debate-empty" class="empty">
         <p>A logical agent and a creative agent each answer your question. A critic reviews both, they revise, and a judge picks the stronger answer after every round.</p>
+        <p>To ask about your own file, attach a PDF, Word or text document. It stays on this computer.</p>
         <p>Everything runs on your machine, so a full debate can take a few minutes.</p>
         <div class="examples" aria-label="Example questions">
           <button type="button" class="plain">Why does binary search need sorted data?</button>

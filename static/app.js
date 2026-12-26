@@ -85,7 +85,7 @@ async function checkBackend() {
     configured = true;
   }
   badge.classList.toggle("offline", !status.online);
-  badge.textContent = status.online ? "Ollama connected" : "Ollama offline";
+  badge.textContent = status.label || (status.online ? "Ollama connected" : "Ollama offline");
 
   const missing = [];
   if (!status.text_model_ready) missing.push(status.text_model);
@@ -147,7 +147,13 @@ function stage(title, answers, { critiques, scores, verdict, changed } = {}) {
 const verdictLine = (verdict, changed) => el("p", { className: "verdict" }, "Judge: ", winnerName(verdict),
   changed ? " (changed its mind)" : "", verdict && verdict.reason ? `. ${verdict.reason}` : "");
 
-function sourcesView(sources) {
+function sourcesView(sources, documentName) {
+  if (documentName) {
+    const start = sources.some((s) => s.method === "beginning of document");
+    return el("details", { className: "sources" },
+      el("summary", { textContent: `${start ? "Beginning of" : "Passages used from"} ${documentName}` }),
+      ...sources.map((s) => el("pre", { textContent: s.text })));
+  }
   if (!sources.length) return el("p", { className: "sources", textContent: "No document in the local knowledge base matched, so the agents used only the model's own knowledge." });
   return el("details", { className: "sources" },
     el("summary", { textContent: `Retrieved context: ${sources.map((s) => s.source).join(", ")}` }),
@@ -218,7 +224,7 @@ async function openDebate(id) {
     $("debate-empty").hidden = true;
     $("back").hidden = false;
     $("debate-output").replaceChildren(
-      finalView(record.final), trackView(record), sourcesView(record.sources),
+      finalView(record.final), trackView(record), sourcesView(record.sources, record.document),
       stage("Opening answers", record.initial_answers, { verdict: record.opening_verdict }),
       ...record.rounds.map(roundStage),
       el("p", { className: "meta", textContent: `${modelLine(record)} Saved ${new Date(record.timestamp).toLocaleString()}.` }));
@@ -242,6 +248,17 @@ document.querySelectorAll(".examples button").forEach((button) => button.addEven
   $("question").focus();
 }));
 
+function setDocument(file) {
+  $("document-name").textContent = file ? file.name : "";
+  $("document-name").title = file ? file.name : "";
+  $("attach").textContent = file ? "Change document" : "Attach document";
+  $("detach").hidden = !file;
+  if (!file) $("document").value = "";
+}
+$("attach").addEventListener("click", () => $("document").click());
+$("document").addEventListener("change", () => setDocument($("document").files[0]));
+$("detach").addEventListener("click", () => setDocument(null));
+
 $("debate-form").addEventListener("submit", async (event) => {
   event.preventDefault();
   if (running) return;
@@ -263,7 +280,7 @@ $("debate-form").addEventListener("submit", async (event) => {
 
   const handlers = {
     status: (e) => step.set(e.message),
-    context: (e) => stages.append(sourcesView(e.sources)),
+    context: (e) => stages.append(sourcesView(e.sources, e.document)),
     initial: (e) => stages.append(stage("Opening answers", e.answers)),
     opening_verdict: (e) => stages.lastElementChild.append(verdictLine(e.verdict)),
     round: (e) => stages.append(roundStage(e)),
@@ -276,12 +293,12 @@ $("debate-form").addEventListener("submit", async (event) => {
   };
 
   try {
-    const response = await fetch("/api/debate", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ question, rounds: Number($("rounds").value), model: $("debate-model").value }),
-      signal: running.signal,
-    });
+    const body = new FormData();
+    body.append("question", question);
+    body.append("rounds", $("rounds").value);
+    body.append("model", $("debate-model").value);
+    if ($("document").files[0]) body.append("document", $("document").files[0]);
+    const response = await fetch("/api/debate", { method: "POST", body, signal: running.signal });
     if (!response.ok) throw new Error((await response.json()).error);
     await readEvents(response, (e) => handlers[e.type](e));
     if (!finished) throw new Error("The connection closed before the debate finished.");

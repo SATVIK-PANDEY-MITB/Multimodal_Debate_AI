@@ -1,0 +1,65 @@
+[
+  {
+    "image": "dog.png",
+    "mode": "describe",
+    "question": "",
+    "model": "moondream",
+    "result": "The image features a small, light brown puppy sitting on the ground. The puppy is facing the camera with a big smile on its face, giving off a happy and playful vibe. The puppy's fur is fluffy and well-groomed, adding to its adorable appearance. The puppy is positioned in the center of the image, drawing the viewer's attention directly to it."
+  },
+  {
+    "image": "dog.png",
+    "mode": "ocr",
+    "question": "",
+    "model": "moondream",
+    "result": "NO_TEXT_FOUND"
+  },
+  {
+    "image": "dog.png",
+    "mode": "qa",
+    "question": "What color is the dog?",
+    "model": "moondream",
+    "result": "The dog is brown."
+  },
+  {
+    "image": "dog.png",
+    "mode": "classify",
+    "question": "",
+    "model": "moondream",
+    "result": "photo"
+  },
+  {
+    "image": "chart.png",
+    "mode": "describe",
+    "question": "",
+    "model": "moondream",
+    "result": "The image presents a line graph depicting the sales performance of a company over the course of a year. The x-axis of the graph represents the months of the year, while the y-axis shows the sales figures. The line graph shows a downward trend in sales performance, with the sales figures decreasing from January to December. The graph is color-coded, with blue representing the sales figures and red representing the sales trend. The graph is labeled with the title \"Monthly Sales Performance\" and the x-axis is labeled with the months of the year."
+  },
+  {
+    "image": "chart.png",
+    "mode": "ocr",
+    "question": "",
+    "model": "moondream",
+    "result": "Monthly Sales Performance"
+  },
+  {
+    "image": "chart.png",
+    "mode": "qa",
+    "question": "What is the title of this chart?",
+    "model": "moondream",
+    "result": "Monthly Sales Performance"
+  },
+  {
+    "image": "chart.png",
+    "mode": "classify",
+    "question": "",
+    "model": "moondream",
+    "result": "chart"
+  },
+  {
+    "image": "chart.png",
+    "mode": "chart",
+    "question": "In which month were sales highest?",
+    "model": "moondream",
+    "result": "Answer: The sales were highest in the month of July.\n\nChart summary: The chart displays a line graph that shows the sales performance of a company over a period of time. The x-axis of the graph represents the months, while the y-axis represents the sales figures. The line graph shows a downward trend in sales over time, indicating a decrease in sales performance. The sales figures are represented by blue dots on the graph, and the months are represented by black dots. The graph is color-coded, with blue dots representing months with sales figures below a certain threshold, and black dots representing months with sales figures above the threshold. This visual representation helps to identify the months when the company's sales performance was below expectations."
+  }
+]

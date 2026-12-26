@@ -43,6 +43,10 @@ select { padding: 7px 8px; max-width: 200px; }
 .controls { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 20px; margin-top: 14px; color: var(--muted); }
 .controls select { color: var(--ink); margin-left: 6px; }
 .spacer { flex: 1; }
+.attach { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; min-width: 0; }
+.attach input { display: none; }
+#document-name { color: var(--ink); max-width: 240px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#document-name:empty { display: none; }
 .primary { background: var(--button); color: var(--button-ink); border: 0; border-radius: 8px; padding: 10px 20px; font-weight: 600; }
 .plain { background: var(--surface); border: 1px solid var(--line); border-radius: 8px; padding: 6px 12px; color: var(--ink); }
 
