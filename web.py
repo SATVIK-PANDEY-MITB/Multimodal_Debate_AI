@@ -8,7 +8,7 @@ from config import (
     OLLAMA_VISION_MODEL, WEB_PORT,
 )
 from cv_tools import VALID_CV_MODES, run_cv_mode
-from debate import MAX_QUESTION_CHARS, iter_debate, validate_request
+from debate import MAX_QUESTION_CHARS, iter_debate, list_debates, load_debate, validate_request
 from utils import LLMError, backend_status, is_installed
 
 SAMPLE_IMAGES = ("dog.png", "chart.png")
@@ -42,6 +42,17 @@ def status():
         rounds={"default": DEBATE_ROUNDS, "min": MIN_ROUNDS, "max": MAX_ROUNDS},
         max_question_chars=MAX_QUESTION_CHARS,
     )
+
+
+@app.get("/api/debates")
+def debates():
+    return jsonify(list_debates())
+
+
+@app.get("/api/debates/<name>")
+def saved_debate(name):
+    record = load_debate(name)
+    return jsonify(record) if record else (jsonify(error="This saved debate could not be opened."), 404)
 
 
 @app.post("/api/debate")

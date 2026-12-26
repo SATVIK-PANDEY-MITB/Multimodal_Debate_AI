@@ -188,6 +188,53 @@ async function readEvents(response, handle) {
   }
 }
 
+const roundStage = (r) => stage(`Round ${r.round}`, r.answers, { critiques: r.critiques, scores: r.scores, verdict: r.verdict, changed: r.winner_changed });
+const modelLine = (record) => `Model: ${record.model}.${record.judge_model && record.judge_model !== record.model ? ` Judge: ${record.judge_model}.` : ""}`;
+
+/* ---------- Past debates ---------- */
+
+async function loadHistory() {
+  let debates = [];
+  try { debates = await (await fetch("/api/debates")).json(); } catch { /* the backend notice covers this */ }
+  $("history").hidden = !debates.length;
+  $("history-list").replaceChildren(...debates.map((d) => {
+    const rounds = `${d.rounds} ${d.rounds === 1 ? "round" : "rounds"}`;
+    const button = el("button", { type: "button" },
+      el("span", { className: "title", textContent: d.question }),
+      el("span", { className: "when", textContent: `${new Date(d.timestamp).toLocaleString()}, ${rounds}, winner: ${NAMES[d.winner] || "none"}` }));
+    button.addEventListener("click", () => openDebate(d.id));
+    return el("li", {}, button);
+  }));
+}
+
+async function openDebate(id) {
+  show("debate-error", "");
+  try {
+    const response = await fetch(`/api/debates/${encodeURIComponent(id)}`);
+    const record = await response.json();
+    if (!response.ok) throw new Error(record.error);
+    if (running) return;
+    $("question").value = record.question;
+    $("debate-empty").hidden = true;
+    $("back").hidden = false;
+    $("debate-output").replaceChildren(
+      finalView(record.final), trackView(record), sourcesView(record.sources),
+      stage("Opening answers", record.initial_answers, { verdict: record.opening_verdict }),
+      ...record.rounds.map(roundStage),
+      el("p", { className: "meta", textContent: `${modelLine(record)} Saved ${new Date(record.timestamp).toLocaleString()}.` }));
+  } catch (error) {
+    show("debate-error", error.message);
+  }
+}
+
+$("back").addEventListener("click", () => {
+  $("debate-output").replaceChildren();
+  show("debate-error", "");
+  $("back").hidden = true;
+  $("debate-empty").hidden = false;
+  loadHistory();
+});
+
 let running = null;
 $("stop").addEventListener("click", () => running && running.abort());
 document.querySelectorAll(".examples button").forEach((button) => button.addEventListener("click", () => {
@@ -204,6 +251,7 @@ $("debate-form").addEventListener("submit", async (event) => {
   running = new AbortController();
   $("start").disabled = true;
   $("stop").hidden = false;
+  $("back").hidden = true;
   $("debate-empty").hidden = true;
   show("debate-error", "");
   const top = el("div");
@@ -218,11 +266,11 @@ $("debate-form").addEventListener("submit", async (event) => {
     context: (e) => stages.append(sourcesView(e.sources)),
     initial: (e) => stages.append(stage("Opening answers", e.answers)),
     opening_verdict: (e) => stages.lastElementChild.append(verdictLine(e.verdict)),
-    round: (e) => stages.append(stage(`Round ${e.round}`, e.answers, { critiques: e.critiques, scores: e.scores, verdict: e.verdict, changed: e.winner_changed })),
+    round: (e) => stages.append(roundStage(e)),
     done: (e) => {
       finished = true;
       top.append(finalView(e.result.final), trackView(e.result));
-      stages.append(el("p", { className: "meta", textContent: `Model: ${e.result.model}. ${e.log_error || `Full log: ${e.log_path}`}` }));
+      stages.append(el("p", { className: "meta", textContent: `${modelLine(e.result)} ${e.log_error || `Full log: ${e.log_path}`}` }));
     },
     error: (e) => { finished = true; show("debate-error", e.message); },
   };
@@ -245,6 +293,7 @@ $("debate-form").addEventListener("submit", async (event) => {
     running = null;
     $("start").disabled = false;
     $("stop").hidden = true;
+    $("back").hidden = false;
   }
 });
 
@@ -321,3 +370,4 @@ $("image-form").addEventListener("submit", async (event) => {
 });
 
 checkBackend();
+loadHistory();

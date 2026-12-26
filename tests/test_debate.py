@@ -74,6 +74,28 @@ class DebateTests(unittest.TestCase):
         self.assertEqual([r["winner_changed"] for r in rounds], [True, False])
         self.assertEqual(self.mocks["judge_agent"].call_args_list[1].args[:2], ("logical v0+", "creative v0+"))
 
+    def test_answer_order_alternates_between_verdicts(self):
+        self.run_debate(rounds=3)
+        order = [call.kwargs.get("swap", False) for call in self.mocks["judge_agent"].call_args_list]
+        self.assertEqual(order, [False, True, False, True])
+
+    def test_separate_judge_model(self):
+        with patch("debate.OLLAMA_JUDGE_MODEL", "mistral"):
+            self.run_debate(rounds=1, model="llama3")
+        self.assertEqual(self.mocks["judge_agent"].call_args.kwargs["model"], "mistral")
+        self.assertEqual(self.mocks["score_answers"].call_args.kwargs["model"], "mistral")
+        self.assertEqual(self.mocks["critic_agent"].call_args.kwargs["model"], "llama3")
+
+    def test_saved_debates_can_be_listed_and_reopened(self):
+        result = self.run_debate(rounds=1)[-1]["result"]
+        (self.log_dir / "debate_20200101_000000_old.json").write_text('{"final_winner": "Answer1"}')
+        (self.log_dir / "debate_20200101_000001_broken.json").write_text("{")
+        (entry,) = debate.list_debates(self.log_dir)
+        self.assertEqual((entry["question"], entry["winner"], entry["rounds"]), ("What is recursion?", "logical", 1))
+        self.assertEqual(debate.load_debate(entry["id"], self.log_dir), result)
+        for name in ("../config.py", "debate_..\\x.json", "debate_missing.json"):
+            self.assertIsNone(debate.load_debate(name, self.log_dir))
+
     def test_missing_critique_keeps_the_answer(self):
         self.mocks["critic_agent"].side_effect = [None, CRITIQUE]
         answers = self.run_debate(rounds=1)[-1]["result"]["rounds"][0]["answers"]
@@ -123,6 +145,7 @@ class NormalizeTests(unittest.TestCase):
             "Here is why it works: it halves the range.": "Here is why it works: it halves the range.",
             "# Title\nBody.": "Body.",
             "Sorted data is required.\n\nNote: I condensed the answer.\nI also cut detail.": "Sorted data is required.",
+            "Day 47.\n\nI've rewritten the answer to add detail.": "Day 47.",
             "Use a stack.\n\nNote: Input must be sorted.": "Use a stack.\n\nNote: Input must be sorted.",
         }
         for text, expected in cases.items():
