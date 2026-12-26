@@ -76,8 +76,8 @@
 
     const banner = document.createElement("p");
     banner.className = "demo-banner";
-    const link = Object.assign(document.createElement("a"), { href: repository, textContent: "Run it on your computer" });
-    banner.append("This is a recorded demo. The answers are real output from llama3 and moondream, replayed faster than they were made. ", link, " to ask your own questions.");
+    const link = Object.assign(document.createElement("a"), { href: repository, textContent: "run the full version on your computer" });
+    banner.append("This is a recorded demo. The answers are real output from llama3 and moondream, replayed faster than they were made. To ask your own questions and upload your own files, ", link, ".");
     document.querySelector("main").prepend(banner);
 
     /* Only recorded inputs can be answered, so nothing here accepts free text. */
@@ -88,7 +88,22 @@
     };
     $("question").readOnly = true;
     $("rounds").disabled = $("debate-model").disabled = $("image-model").disabled = true;
-    $("attach").hidden = true;
+    /* A copy drops app.js's file picker: here the button attaches the recorded sample. */
+    const attach = $("attach").cloneNode(true);
+    attach.textContent = "Attach sample PDF";
+    attach.addEventListener("click", () => {
+      if (!$("back").hidden) $("back").click();
+      choose(debates.find((debate) => debate.document));
+      $("start").focus();
+    });
+    $("attach").replaceWith(attach);
+    const footer = document.createElement("footer");
+    footer.className = "demo-footer";
+    const author = Object.assign(document.createElement("a"), { href: repository.slice(0, repository.lastIndexOf("/")), textContent: "Satvik Pandey" });
+    const source = Object.assign(document.createElement("a"), { href: repository, textContent: "Source code on GitHub" });
+    footer.append("Built by ", author, ". ", source, ".");
+    document.querySelector("main").append(footer);
+
     const examples = document.querySelector(".examples");
     examples.replaceChildren(...debates.map((debate) => {
       const button = Object.assign(document.createElement("button"), { type: "button", className: "plain", textContent: debate.question });

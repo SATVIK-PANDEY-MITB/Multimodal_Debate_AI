@@ -129,4 +129,6 @@ code, .prose pre { font-family: Consolas, ui-monospace, monospace; font-size: .9
 
 .demo-banner { background: var(--logical-soft); border-radius: 8px; padding: 12px 16px; margin-bottom: 24px; }
 .demo-banner a { color: var(--logical); font-weight: 600; }
+.demo-footer { margin-top: 56px; padding-top: 16px; border-top: 1px solid var(--line); color: var(--muted); }
+.demo-footer a { color: var(--logical); }
 .demo-locked { cursor: default; }
