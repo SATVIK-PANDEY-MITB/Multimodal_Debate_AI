@@ -1,6 +1,19 @@
-﻿__pycache__/
-*.pyc
-*.pyo
+# Python
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.coverage
+
+# Local environments and settings
 .venv/
+venv/
 .env
+
+# Debate logs (generated at runtime; see examples/ for a sample)
+/logs/
+
+# Editors and operating systems
+.vscode/
+.idea/
 .DS_Store
+Thumbs.db

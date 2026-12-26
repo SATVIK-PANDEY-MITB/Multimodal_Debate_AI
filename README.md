@@ -1,362 +1,224 @@
 # Multimodal Debate AI
 
-A local-first multi-agent debate system that combines retrieval, LLM-based debate agents, and optional computer vision analysis using Ollama. It is designed for educational, research, and experimentation use, with an emphasis on iterative reasoning, structured feedback, and explainable answer selection.
+Two AI agents answer the same question, a critic reviews them, they revise, and a judge picks the stronger answer. It also describes, reads and questions images. Everything runs locally through [Ollama](https://ollama.com): no paid API and no data leaving your machine.
 
-## Project at a Glance
+![Debate result showing the winning answer, the judge's reason and the scores per round](docs/screenshots/debate-result.png)
 
-- 1 CLI entry point: `main.py`
-- 4 agent roles: Answer, Critic, Refiner, Judge
-- 3 debate rounds by default
-- 5 computer vision modes: `describe`, `ocr`, `qa`, `classify`, `chart`
-- 2 Ollama model families: text and vision
-- 3 source documents in `docs/`
-- 2 test files covering regression and CV behavior
-- 1 JSON log generated per debate question
+## Why this project exists
 
-## Why This Project Exists
+A single prompt gives you a single answer and no sense of its weak points. This project makes the model argue with itself in the open: you see two competing answers, the specific criticism each one received, how it changed, and why one was preferred. It is a compact way to study multi-agent reasoning, critique loops and LLM-as-judge selection on ordinary hardware.
 
-This repository implements a compact multi-agent reasoning loop where two competing answers are generated, criticized, refined, and judged. The system is intentionally lightweight and local-first:
+## Features
 
-- it does not require a paid API
-- it runs against a locally hosted Ollama backend
-- it supports optional document retrieval from local text sources
-- it adds CV functionality for OCR, image QA, chart explanation, and classification
+- **Multi-agent debate** with Answer (logical and creative), Critic, Refiner and Judge roles, for 1 to 5 rounds
+- **Web interface** that streams each round as it finishes, plus a **command line interface** on the same backend
+- **Local document retrieval** that adds context from `docs/` only when a document is relevant
+- **Five image modes**: describe, OCR, question answering, classification and chart analysis
+- **Structured model output**: judge, critic and score replies are requested through JSON schemas and validated
+- **Visible failures**: if Ollama is offline, a model is missing or a reply is unusable, the app says so and never fills in a made-up result
+- **JSON logs** of every debate ([sample from a real run](examples/sample_debate.json))
 
-It is a practical sandbox for experimenting with:
+## Screenshots
 
-- adversarial answer generation
-- iterative self-correction
-- judge-based selection
-- retrieval-augmented QA
-- multimodal image understanding via Ollama vision models
+All screenshots show real runs with `llama3` and `moondream`.
 
-## Architecture Overview
+| | |
+|---|---|
+| ![Debate start screen with question box, model and round selectors](docs/screenshots/debate-start.png) | ![Round view with both answers, scores and critiques](docs/screenshots/debate-round.png) |
+| **Start a debate**: question, model and number of rounds | **Inside a round**: revised answers, scores and the critique behind each revision |
+| ![Image tab with a generated description of a puppy](docs/screenshots/image-description.png) | ![OCR result for the sample chart](docs/screenshots/image-ocr.png) |
+| **Image description** of the bundled `dog.png` | **OCR** on the bundled `chart.png`: the title is read, the axis labels are missed |
+| ![Notice explaining that Ollama is not reachable](docs/screenshots/ollama-offline.png) | <img src="docs/screenshots/debate-mobile.png" alt="Debate result on a phone-sized screen" width="260"> |
+| **Ollama offline** (pointed at an unused port): what is wrong and how to fix it | **Mobile layout** |
 
-### 1) Debate pipeline
+## How a debate works
 
-The core workflow in `main.py` is:
-
-1. Retrieve context using `retrieve_context()` from `rag.py`
-2. Generate two initial answers with `answer_agent()`
-   - logical style
-   - creative style
-3. Normalize answers to remove meta-prefaces and keep them concise
-4. Run 3 rounds of debate:
-   - Judge picks a winner
-   - Critic provides structured feedback
-   - Refiner rewrites both answers
-   - Scoring evaluates correctness, clarity, and confidence
-5. Final judge selects the final winner
-6. Save a structured JSON log under `logs/`
-
-### 2) Agent roles
-
-The `agents.py` module implements four specialized agents:
-
-- `answer_agent(...)`: produces initial answers
-- `critic_agent(...)`: reviews correctness, completeness, relevance, grammar
-- `refiner_agent(...)`: rewrites answers using critic feedback
-- `judge_agent(...)`: selects the preferred answer using quality criteria
-
-### 3) Retrieval layer
-
-`rag.py` provides document retrieval using:
-
-- keyword overlap scoring with stopword filtering
-- optional embedding-based retrieval if `sentence-transformers` and `faiss` are available
-
-This allows the system to use a small local knowledge base from the `docs/` folder before answering a question.
-
-### 4) Vision capabilities
-
-`cv_tools.py` exposes five supported modes:
-
-- `describe`: general image description
-- `ocr`: text extraction from the image
-- `qa`: answer a question about image content
-- `classify`: classify the image into a category
-- `chart`: analyze charts and trends
-
-These call the Ollama vision model through `utils.py` using base64-encoded image payloads.
-
-## Tech Stack
-
-- Python 3.10+
-- Ollama local inference server
-- `requests` for HTTP calls to Ollama
-- optional `sentence-transformers` + `faiss` for vector retrieval
-- JSON-based logging and structured outputs
-- `unittest`-based regression and CV tests
-
-## Repository Structure
-
-```text
-Multimodal-Debate-AI-main/
-├── main.py                 # CLI entry point and debate orchestration
-├── agents.py               # Answer / Critic / Refiner / Judge agents
-├── cv_tools.py             # Computer vision modes and image workflows
-├── rag.py                  # Lightweight document retrieval
-├── scoring.py              # Answer scoring logic
-├── utils.py                # Ollama text and vision request utilities
-├── create_chart.py         # Chart creation helper
-├── requirements.txt        # Python dependencies
-├── README.md               # Project documentation
-├── .env.example            # Example environment configuration
-├── .gitignore              # Ignore generated files and local env state
-├── docs/                   # Knowledge base documents used by RAG
-│   ├── binary_search.txt
-│   ├── llm.txt
-│   └── recursion.txt
-├── logs/                   # JSON debate outputs
-├── tests/
-│   ├── test_cv.py
-│   └── test_regression.py
-├── dog.png                 # Example test image
-├── chart.png               # Example chart image
-├── __pycache__/            # Generated Python cache files
-└── .venv/                  # Local virtual environment (ignored)
+```mermaid
+flowchart TD
+    Q[Question] --> R[Retrieve relevant documents]
+    R --> L[Logical answer]
+    R --> C[Creative answer]
+    L --> J0[Judge: opening verdict]
+    C --> J0
+    J0 --> K[Critic reviews both answers]
+    K --> F[Refiner revises both answers]
+    F --> S[Score both answers]
+    S --> J[Judge: round verdict]
+    J -->|more rounds| K
+    J -->|last round| W[Final winner and JSON log]
 ```
 
-## Requirements
+- The verdict after the last round is the final decision. Scores (correctness, clarity and confidence, 1 to 10 each) are shown for comparison and **do not** override the judge.
+- Scores decide only when the judge gives no usable verdict. If they are tied or missing too, the result is "No decision".
+- If the critic gives no usable review of an answer, that answer is carried forward unchanged.
+- If a model call fails midway, the debate stops with an error and the finished part is still logged.
 
-### System requirements
+## Architecture
 
-- Python 3.10 or newer
-- Ollama installed and running locally
-- Access to a text model and vision model in Ollama
+```mermaid
+flowchart LR
+    CLI[main.py] --> D[debate.py]
+    WEB[web.py + static/] --> D
+    CLI --> V[cv_tools.py]
+    WEB --> V
+    D --> RAG[rag.py]
+    D --> A[agents.py]
+    D --> SC[scoring.py]
+    A --> U[utils.py]
+    SC --> U
+    V --> U
+    U --> O[(Ollama)]
+    D --> LOG[(logs/*.json)]
+```
 
-### Default models
+`debate.py` yields an event after each step. The CLI prints those events and the web server streams them to the browser as newline-delimited JSON, so both show exactly the same debate.
 
-- Text model: `llama3`
-- Vision model: `moondream`
+**Tech stack:** Python, Flask, Requests, Pillow, python-dotenv, Ollama, and plain HTML/CSS/JavaScript with no build step.
 
-Install the models with:
+```text
+Multimodal_Debate_AI/
+├── main.py                      Command line interface
+├── web.py                       Web server and JSON API
+├── static/                      Web interface (HTML, CSS, JavaScript)
+├── debate.py                    Debate orchestration and logging
+├── agents.py                    Answer, Critic, Refiner and Judge prompts
+├── scoring.py                   Score both answers
+├── rag.py                       Document retrieval
+├── cv_tools.py                  Image modes
+├── utils.py                     Ollama client and error handling
+├── config.py                    Settings from the environment or .env
+├── docs/                        Knowledge base (*.txt) and screenshots/
+├── examples/sample_debate.json  Log of a real debate
+├── tests/                       Automated tests (no model needed)
+├── dog.png, chart.png           Sample images
+├── create_chart.py              Regenerates chart.png (needs matplotlib and numpy)
+├── requirements.txt             Required packages
+├── requirements-embeddings.txt  Optional semantic retrieval
+└── .env.example                 Settings template
+```
 
-```powershell
+## Setup
+
+You need **Python 3.10+** and **[Ollama](https://ollama.com/download) 0.5 or newer** (for JSON schema output).
+
+**1. Download the models** (about 4.7 GB and 1.7 GB):
+
+```bash
 ollama pull llama3
 ollama pull moondream
 ```
 
-If Ollama is not running, start it with:
+`moondream` is needed only for images. If Ollama is not already running in the background, start it with `ollama serve`.
+
+**2. Clone and install**
+
+Windows (PowerShell):
 
 ```powershell
-ollama serve
-```
-
-## Environment Setup
-
-### 1) Create a virtual environment
-
-```powershell
+git clone https://github.com/SATVIK-PANDEY-MITB/Multimodal_Debate_AI.git
+cd Multimodal_Debate_AI
 python -m venv .venv
 .\.venv\Scripts\Activate.ps1
-```
-
-### 2) Install dependencies
-
-```powershell
 pip install -r requirements.txt
 ```
 
-### 3) Configure environment variables
+macOS / Linux:
 
-Create a `.env` file based on `.env.example`:
-
-```env
-OLLAMA_MODEL=llama3
-OLLAMA_VISION_MODEL=moondream
-OLLAMA_BASE_URL=http://localhost:11434
-OLLAMA_REQUEST_TIMEOUT=60
+```bash
+git clone https://github.com/SATVIK-PANDEY-MITB/Multimodal_Debate_AI.git
+cd Multimodal_Debate_AI
+python3 -m venv .venv
+source .venv/bin/activate
+pip install -r requirements.txt
 ```
 
-The project also reads environment variables directly from the OS at runtime, so setting them in PowerShell is also valid:
+If PowerShell blocks the activation script, skip activation and use `.\.venv\Scripts\python.exe` in place of `python`.
 
-```powershell
-$env:OLLAMA_MODEL="llama3"
-$env:OLLAMA_VISION_MODEL="moondream"
-$env:OLLAMA_BASE_URL="http://localhost:11434"
-$env:OLLAMA_REQUEST_TIMEOUT="60"
-```
+**3. Configure (optional).** The defaults work as they are. To change them, copy the template with `Copy-Item .env.example .env` (Windows) or `cp .env.example .env` (macOS/Linux) and edit it.
+
+| Variable | Default | Purpose |
+|---|---|---|
+| `OLLAMA_MODEL` | `llama3` | Text model for the debate |
+| `OLLAMA_VISION_MODEL` | `moondream` | Vision model for images |
+| `OLLAMA_BASE_URL` | `http://127.0.0.1:11434` | Ollama server address |
+| `OLLAMA_REQUEST_TIMEOUT` | `180` | Seconds allowed per model call |
+| `DEBATE_ROUNDS` | `3` | Default number of rounds (1 to 5) |
+| `RETRIEVAL_MODE` | `keyword` | `keyword` or `embedding` |
+| `DOCS_DIR`, `LOG_DIR` | `docs`, `logs` | Knowledge base and log folders |
+| `WEB_PORT` | `5000` | Web interface port |
+
+Variables set in the shell take priority over `.env`.
 
 ## Usage
 
-### Debate mode
+### Web interface
 
-Run the interactive prompt:
-
-```powershell
-python main.py
+```bash
+python web.py
 ```
 
-Or provide a question directly:
+Open <http://127.0.0.1:5000>. The server accepts connections from your own computer only. It has no login, so do not expose it to a network.
 
-```powershell
-python main.py "What is binary search?"
+### Command line
+
+```bash
+python main.py "What is the difference between recursion and iteration?"
+python main.py --rounds 1 --model llama3 "Why does binary search need sorted data?"
+python main.py                    # asks for a question
 ```
 
-The program will:
+Options: `--rounds`, `--model`, `--log-dir`. Results go to stdout, progress and errors to stderr, and the exit code is 1 on failure.
 
-- retrieve relevant content
-- generate debate answers
-- refine and score them
-- print a final winner
-- save a detailed JSON log in `logs/`
+### Images
 
-### CV mode
-
-Describe an image:
-
-```powershell
-python main.py cv --image "dog.png" --mode describe
+```bash
+python main.py cv --image dog.png --mode describe
+python main.py cv --image dog.png --mode qa --question "What color is the dog?"
+python main.py cv --image dog.png --mode classify
+python main.py cv --image chart.png --mode ocr
+python main.py cv --image chart.png --mode chart --question "In which month were sales highest?"
 ```
 
-Extract text from an image:
+Any format Pillow can open works. Images are converted to PNG, transparent areas become white, and large images are scaled down to 1600 pixels.
 
-```powershell
-python main.py cv --image "document.png" --mode ocr
-```
+## Retrieval
 
-Ask a question about an image:
+Put `.txt` files in `docs/` to extend the knowledge base; three short samples are included. The best match is passed to the agents and shown in the results.
 
-```powershell
-python main.py cv --image "kitchen.png" --mode qa --question "What appliances are visible?"
-```
+- **`keyword`** (default) needs no extra packages. A document counts as relevant when the question names its topic (its file name) or shares at least two meaningful words with it.
+- **`embedding`** matches by meaning, using `all-MiniLM-L6-v2`. It installs PyTorch and downloads the model on first use, so it is opt-in: run `pip install -r requirements-embeddings.txt` and set `RETRIEVAL_MODE=embedding`.
 
-Classify an image:
+When nothing is relevant, no context is added and the agents rely on the model's own knowledge.
 
-```powershell
-python main.py cv --image "dog.png" --mode classify
-```
+## Tests
 
-Analyze a chart or graph:
-
-```powershell
-python main.py cv --image "chart.png" --mode chart --question "What trend is visible?"
-```
-
-## Data Flow and Runtime Behavior
-
-The runtime flow is simple but effective:
-
-```text
-User question
-    ↓
-retrieve_context()
-    ↓
-answer_agent() x2
-    ↓
-judge_agent() + critic_agent() + refiner_agent()
-    ↓
-score_answers()
-    ↓
-final winner + JSON log
-```
-
-A typical log contains:
-
-- timestamp
-- original question
-- retrieved context
-- initial answers
-- per-round judge decisions
-- feedback from each critic
-- refined answers
-- scoring dictionary
-- final winner
-
-## Performance and Reliability Notes
-
-This repository is intentionally lightweight and designed around local execution, which means the experience depends on:
-
-- local Ollama responsiveness
-- model quality and prompt formulation
-- image size and compression quality
-- retrieval coverage in `docs/`
-
-Important operational characteristics:
-
-- default text generation uses `max_length=400` for answer generation
-- default CV responses are capped per mode to keep output compact
-- response logs are intentionally stored as structured JSON for debugging and auditing
-- error handling falls back to clear `LLM_ERROR:` messages when the model backend fails
-
-## Testing
-
-The project includes automated regression checks for the main debate loop and CV dispatch logic.
-
-Run the full suite:
-
-```powershell
+```bash
 python -m unittest discover -s tests -v
 ```
 
-Current tests cover:
-
-- debate flow execution
-- final winner output generation
-- CV mode dispatch
-- invalid mode rejection
-- LLM backend failure fallback
-
-## Example Output
-
-The program prints logs to the terminal and also writes structured JSON to `logs/` with names such as:
-
-```text
-logs/debate_20260520_124021_test_logging.json
-```
-
-These logs include the exact question, retrieved context, round-by-round feedback, and final score summary.
+Model calls are mocked, so Ollama is not needed. The suite covers debate flow and winner selection, malformed model output, connection failures, retrieval, image handling, the CLI and the web API. It does not measure how good the model's answers are.
 
 ## Troubleshooting
 
-### Ollama connection issues
-
-If you see errors like `LLM_ERROR: request_failed` or connection refused:
-
-```powershell
-ollama serve
-```
-
-Then confirm your local endpoint:
-
-```powershell
-curl http://localhost:11434/api/tags
-```
-
-### Vision model issues
-
-If the CV modes fail or produce weak output:
-
-- use PNG or JPG files
-- avoid extremely large images
-- keep the image resolution moderate
-- make sure `moondream` is installed
-
-### AVIF compatibility
-
-The project explicitly rejects AVIF files with a clear message because the current pipeline is most reliable on PNG and JPG inputs.
+| Problem | Fix |
+|---|---|
+| `Cannot reach Ollama` | Run `ollama serve`, then check `ollama list` |
+| `Model ... is not installed` | Run the `ollama pull` command shown in the message |
+| `did not answer within 180 seconds` | Raise `OLLAMA_REQUEST_TIMEOUT`, or use a smaller text model |
+| Each request has a two-second delay on Windows | Use `127.0.0.1`, not `localhost`, in `OLLAMA_BASE_URL` |
+| `Ollama error (HTTP 400)` about `format` | Update Ollama to 0.5 or newer |
+| Port 5000 is in use | Set `WEB_PORT` to another port |
 
 ## Limitations
 
-This is a research-friendly prototype, not a production-grade multi-agent system. Some limitations are expected:
+- **Answers, critiques, scores and verdicts can all be wrong.** One model plays every role, so its blind spots are shared and the judge is not an independent fact checker.
+- The judge always sees the logical answer first, so position bias is possible.
+- **`moondream` is small and unreliable on charts and dense text.** On the bundled chart it read the title correctly but called a rising line a decline and named July as the best month on an axis that runs from 1 to 5. Try a larger vision model through `OLLAMA_VISION_MODEL` for that kind of image.
+- A debate makes roughly 6 to 8 model calls per round, so it is slow on modest hardware. As one data point, two-round debates with `llama3` took between 2.5 and 4.5 minutes on a laptop with a 6 GB RTX 3050.
+- Keyword retrieval does not understand synonyms, and whole documents are passed as context, so keep them short.
 
-- retrieval is lightweight and keyword-based
-- judge decisions depend on LLM reasoning quality
-- debate rounds are bounded at 3 for stability
-- output quality can vary by model and prompt tuning
-- the system is local and relies on Ollama uptime
+Possible next steps: separate models for judge and debaters, alternating answer order, splitting long documents, and an evaluation set to measure whether debating improves answers.
 
-## License
+## Author
 
-This project is provided for educational, research, and experimentation purposes. It is distributed on an as-is basis.
-
-## Recommended Next Enhancements
-
-- add a persistent vector database for stronger retrieval
-- support multiple debate participants beyond 2 answers
-- add streaming output for real-time debate visualization
-- improve JSON schema validation for judge and critic outputs
-- support more image formats and preprocessing
-- add CLI flags for model selection and log directory customization
-
+**Satvik Pandey**, GitHub: [@SATVIK-PANDEY-MITB](https://github.com/SATVIK-PANDEY-MITB)

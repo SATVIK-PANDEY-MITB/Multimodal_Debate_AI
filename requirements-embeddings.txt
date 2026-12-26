@@ -1,0 +1,4 @@
+# Optional: semantic retrieval (RETRIEVAL_MODE=embedding). Installs PyTorch, and the
+# all-MiniLM-L6-v2 model is downloaded from Hugging Face on first use.
+-r requirements.txt
+sentence-transformers>=3.0

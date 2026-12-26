@@ -1,38 +1,34 @@
+"""The four debate roles: answer, critic, refiner and judge."""
 import json
 import re
-from utils import call_llm
 
+from utils import call_llm, call_llm_json
 
-# -------------------------------
-# SAFE JSON PARSER
-# -------------------------------
-def _extract_json(text):
-    if not text:
-        return None
+CRITIQUE_FIELDS = ("correctness", "clarity", "relevance", "completeness", "conciseness", "grammar")
 
-    text = text.strip()
+CRITIC_SCHEMA = {
+    "type": "object",
+    "properties": {
+        **{name: {"type": "string"} for name in CRITIQUE_FIELDS},
+        "action_items": {"type": "array", "items": {"type": "string"}, "maxItems": 3},
+    },
+    "required": [*CRITIQUE_FIELDS, "action_items"],
+}
 
-    # Try direct parsing
-    try:
-        return json.loads(text)
-    except Exception:
-        pass
-
-    # Extract JSON block
-    match = re.search(r"\{[\s\S]*\}", text)
-    if match:
-        try:
-            return json.loads(match.group(0))
-        except Exception:
-            return None
-
-    return None
+JUDGE_SCHEMA = {
+    "type": "object",
+    "properties": {
+        "reason": {"type": "string"},
+        "winner": {"type": "string", "enum": ["ANSWER_1", "ANSWER_2"]},
+    },
+    "required": ["reason", "winner"],
+}
 
 
 # -------------------------------
 # ANSWER AGENT
 # -------------------------------
-def answer_agent(context, question, style="logical"):
+def answer_agent(context, question, style="logical", model=None):
 
     style_rules = {
         "logical": (
@@ -78,85 +74,47 @@ Return ONLY the final answer.
 
     return call_llm(
         prompt,
-        max_length=400,   # 🔥 increased to avoid cut answers
+        max_length=400,
         temperature=0.6 if style == "creative" else 0.2,
+        model=model,
     )
 
 
 # -------------------------------
 # CRITIC AGENT
 # -------------------------------
-def critic_agent(context, question, answer):
+def _validate_critique(data):
+    critique = {name: str(data[name]).strip() for name in CRITIQUE_FIELDS}
+    critique["action_items"] = [str(item).strip() for item in data["action_items"] if str(item).strip()]
+    return critique
 
+
+def critic_agent(context, question, answer, model=None):
+    """Return structured feedback, or None if the model gave no usable critique."""
     prompt = f"""
 You are a strict expert reviewer.
 
-Evaluate the answer on:
-- correctness
-- clarity
-- relevance
-- completeness
-- conciseness
-- grammar
-
-Return ONLY valid JSON:
-
-{{
-  "correctness": "short sentence",
-  "clarity": "short sentence",
-  "relevance": "short sentence",
-  "completeness": "short sentence",
-  "conciseness": "short sentence",
-  "grammar": "short sentence",
-  "action_items": ["item1", "item2", "item3"]
-}}
-
-Rules:
-- Be strict
-- STRICT RULE:
-- You MUST return ONLY valid JSON.
-- Do NOT write explanations.
-- Do NOT add extra text.
-- If unsure, still return best-effort JSON.
-- No markdown
+Evaluate the answer on correctness, clarity, relevance, completeness, conciseness and grammar.
+Write one short, specific sentence for each.
+Then list up to 3 action_items that would most improve this answer.
+Return JSON only.
 
 Question:
 {question}
 
 Context:
-{context}
+{context or "(none)"}
 
 Answer:
 {answer}
 """
-
-    raw = call_llm(prompt, max_length=300, temperature=0.1)
-
-    parsed = _extract_json(raw)
-
-    # fallback if parsing fails
-    if parsed is None:
-        return {
-            "correctness": "Answer may be partially correct but needs verification.",
-            "clarity": "Clarity could be improved.",
-            "relevance": "Mostly relevant to the question.",
-            "completeness": "Some details may be missing.",
-            "conciseness": "Could be more concise.",
-            "grammar": "Minor grammar issues possible.",
-            "action_items": [
-                "Improve correctness",
-                "Add missing details",
-                "Make explanation clearer"
-            ],
-        }
-
-    return parsed
+    return call_llm_json(prompt, CRITIC_SCHEMA, _validate_critique, max_length=400, model=model)
 
 
 # -------------------------------
 # REFINER AGENT
 # -------------------------------
-def refiner_agent(context, question, answer, feedback):
+def refiner_agent(context, question, answer, feedback, model=None):
 
     feedback_text = json.dumps(feedback)
 
@@ -195,75 +153,51 @@ Return ONLY improved answer.
 
     return call_llm(
         prompt,
-        max_length=450,   # 🔥 increased for full answers
-        temperature=0.2
+        max_length=450,
+        temperature=0.2,
+        model=model,
     )
 
 
 # -------------------------------
-# JUDGE AGENT (IMPROVED)
+# JUDGE AGENT
 # -------------------------------
-def judge_agent(ans1, ans2, context, question, previous_winner=None):
+def _validate_verdict(data):
+    winner = {"ANSWER_1": "logical", "ANSWER_2": "creative"}[data["winner"]]
+    # Readers never see the ANSWER_1/ANSWER_2 labels, so use the agent names instead.
+    reason = re.sub(r"\banswer[ _]?1\b", "the logical answer", str(data["reason"]), flags=re.IGNORECASE)
+    reason = re.sub(r"\banswer[ _]?2\b", "the creative answer", reason, flags=re.IGNORECASE).strip()
+    reason = re.sub(r"(^|[.!?]\s+)the ", r"\1The ", reason)
+    return {"winner": winner, "reason": reason}
 
+
+def judge_agent(logical, creative, context, question, model=None):
+    """Return {"winner": "logical"|"creative", "reason": str}, or None if undecided."""
     prompt = f"""
 You are a strict evaluator.
 
-Compare Answer_1 and Answer_2 based on:
+Compare ANSWER_1 and ANSWER_2 based on:
 - correctness (MOST IMPORTANT)
 - completeness
 - clarity
 
 Rules:
-- Prefer more COMPLETE answer if correctness is equal
-- Ignore style differences unless clarity is affected
+- Prefer the more COMPLETE answer if correctness is equal.
 - Prefer correctness over style.
-- If one answer is more factually accurate, choose it even if less creative.
-- Do NOT be random
+- Ignore style differences unless clarity is affected.
 
-If the winner changed from previous_winner, explain why.
-
-Return ONLY JSON:
-
-{{
-  "winner": "ANSWER_1" or "ANSWER_2",
-    "reason": "short reason",
-    "changed": true or false,
-    "change_reason": "short reason if changed else empty string"
-}}
+Give a short reason, then the winner. Return JSON only.
 
 Question:
 {question}
 
-Previous winner:
-{previous_winner}
-
 Context:
-{context}
+{context or "(none)"}
 
-Answer_1:
-{ans1}
+ANSWER_1:
+{logical}
 
-Answer_2:
-{ans2}
+ANSWER_2:
+{creative}
 """
-
-    result = call_llm(prompt, max_length=80, temperature=0.0)
-
-    parsed = _extract_json(result)
-
-    if parsed and "winner" in parsed:
-        winner = parsed["winner"].upper()
-
-        print(f"Reason: {parsed.get('reason', 'N/A')}")
-        if parsed.get("changed"):
-            print(f"Change reason: {parsed.get('change_reason', 'N/A')}")
-
-        if winner == "ANSWER_1":
-            return "Answer1"
-        elif winner == "ANSWER_2":
-            return "Answer2"
-
-    # fallback
-    if "2" in result:
-        return "Answer2"
-    return "Answer1"
+    return call_llm_json(prompt, JUDGE_SCHEMA, _validate_verdict, max_length=250, model=model)
