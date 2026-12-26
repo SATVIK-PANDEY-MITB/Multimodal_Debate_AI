@@ -1,0 +1,155 @@
+{
+  "summary": {
+    "version": "original version, before the rewrite",
+    "model": "llama3",
+    "rounds": 1,
+    "questions": 20,
+    "single_correct": 11,
+    "debate_correct": 12,
+    "fixed_by_debate": 2,
+    "broken_by_debate": 1,
+    "minutes": 16.3
+  },
+  "results": [
+    {
+      "question": "A bat and a ball cost $1.10 together. The bat costs $1.00 more than the ball. How many cents does the ball cost?",
+      "single_answer": "The final answer is:\n\n5 cents",
+      "debate_answer": "Let x be the cost of the ball. The cost of the bat is x + $1.00, and together they cost $1.10. We can write an equation: x + (x + $1.00) = $1.10. Combining like terms, we get 2x + $1.00 = $1.10. Subtracting $1.00 from both sides, we get 2x = $0.10. Finally, dividing both sides by 2, we find that x, the cost of the ball, is $0.05.",
+      "single_correct": true,
+      "debate_correct": true
+    },
+    {
+      "question": "If 5 machines make 5 widgets in 5 minutes, how many minutes do 100 machines need to make 100 widgets?",
+      "single_answer": "To find the answer, we can set up a proportion:\n\n5 machines make 5 widgets in 5 minutes\n100 machines make x widgets in y minutes\n\nWe can set up the proportion as follows:\n\n5 machines / 5 minutes = 100 machines / x widgets in y minutes\n\nCross-multiply:\n\n5 x y = 100 x 5\n\nSimplify:\n\n5y = 500\n\nDivide by 5:\n\ny = 100\n\nTherefore, 100 machines need 100 minutes to make 100 widgets.",
+      "debate_answer": "To determine the time required for 100 machines to produce 100 widgets, we can establish a proportion based on the given information:\n\n5 machines make 5 widgets in 5 minutes\n100 machines make x widgets in y minutes\n\nWe can set up the proportion as follows:\n\n(5 machines) / (5 minutes) = (100 machines) / (x widgets) in (y minutes)\n\nCross-multiply:\n\n5 × y = 100 × 5\n\nSimplify:\n\n5y = 500\n\nDivide by 5:\n\ny = 100\n\nTherefore, it will take 100 machines 100 minutes to produce 100 widgets.",
+      "single_correct": false,
+      "debate_correct": false
+    },
+    {
+      "question": "A lily patch doubles in size every day and covers a lake in 48 days. On which day was the lake half covered?",
+      "single_answer": "Day 47.",
+      "debate_answer": "The lake was half covered on Day 46.\n\nExplanation: Since the lily patch doubles in size every day and covers the lake in 48 days, it will be half covered one day before it covers the lake completely. Therefore, on Day 46, the lake will be half covered.",
+      "single_correct": true,
+      "debate_correct": false
+    },
+    {
+      "question": "What is 17 multiplied by 24?",
+      "single_answer": "The product of 17 and 24 is:\n\n17 × 24 = 408",
+      "debate_answer": "The product of 17 and 24 is precisely calculated as:\n\n17 × 24 = 408",
+      "single_correct": true,
+      "debate_correct": true
+    },
+    {
+      "question": "A train travels 180 km in 2.5 hours. What is its average speed in km/h?",
+      "single_answer": "120 km/h",
+      "debate_answer": "The train travels 180 km in 2.5 hours. To find its average speed, we can divide the distance by the time: 180 km ÷ 2.5 hours = 72 km/h.",
+      "single_correct": false,
+      "debate_correct": true
+    },
+    {
+      "question": "A shirt costs $80 after a 20% discount. What was the original price in dollars?",
+      "single_answer": "$120",
+      "debate_answer": "The original price of the shirt was $100.",
+      "single_correct": false,
+      "debate_correct": true
+    },
+    {
+      "question": "Sally has 3 brothers. Each brother has 2 sisters. How many sisters does Sally have?",
+      "single_answer": "The correct answer is:\n\nSally has 3 brothers, and each brother has 2 sisters. Therefore, Sally has a total of 3 x 2 = 6 sisters.",
+      "debate_answer": "Sally has 3 brothers, each with 2 sisters. Since Sally is one of the sisters, she is counted three times, once for each brother. Therefore, Sally has a total of 2 sisters, not 5.",
+      "single_correct": false,
+      "debate_correct": false
+    },
+    {
+      "question": "How many times does the letter r appear in the word strawberry?",
+      "single_answer": "The letter \"r\" appears 2 times in the word \"strawberry\".",
+      "debate_answer": "The letter \"r\" appears twice in the word \"strawberry\", which is a common fruit often used in desserts and smoothies.",
+      "single_correct": false,
+      "debate_correct": false
+    },
+    {
+      "question": "What is the sum of the first 20 positive integers?",
+      "single_answer": "The sum of the first 20 positive integers is:\n\n1 + 2 + 3 + ... + 19 + 20 = 210",
+      "debate_answer": "The sum of the first 20 positive integers can be calculated using the formula for the sum of an arithmetic series:\n\n1 + 2 + 3 + ... + 19 + 20 = 210\n\nTo derive this result, we can use the formula:\n\n1 + 2 + 3 + ... + n = n(n+1)/2\n\nSubstituting n = 20, we get:\n\n1 + 2 + 3 + ... + 19 + 20 = 20(20+1)/2 = 210\n\nThis calculation confirms that the sum of the first 20 positive integers is indeed 210.",
+      "single_correct": true,
+      "debate_correct": true
+    },
+    {
+      "question": "What is the next prime number after 89?",
+      "single_answer": "The next prime number after 89 is 97.",
+      "debate_answer": "The next prime number after 89 is indeed 97, a well-known prime number in mathematics.",
+      "single_correct": true,
+      "debate_correct": true
+    },
+    {
+      "question": "What is the decimal value of the binary number 101101?",
+      "single_answer": "The decimal value of the binary number 101101 is:\n\n**243**\n\nThis is calculated by converting each binary digit (0 or 1) to its corresponding decimal value:\n\n1 × 2^5 = 32\n0 × 2^4 = 0\n1 × 2^3 = 8\n1 × 2^2 = 4\n0 × 2^1 = 0\n1 × 2^0 = 1\n\nAdding these values together gives the final decimal value: 32 + 0 + 8 + 4 + 0 + 1 = 243.",
+      "debate_answer": "The decimal value of the binary number 101101 is 243. To calculate this, we convert each binary digit (0 or 1) to its corresponding decimal value:\n\n2^5: 1 × 2^5 = 32\n2^4: 0 × 2^4 = 0\n2^3: 1 × 2^3 = 8\n2^2: 1 × 2^2 = 4\n2^1: 0 × 2^1 = 0\n2^0: 1 × 2^0 = 1\n\nBy adding these values together, we get the final decimal value: 32 + 0 + 8 + 4 + 0 + 1 = 243.",
+      "single_correct": false,
+      "debate_correct": false
+    },
+    {
+      "question": "What is the worst-case time complexity of quicksort?",
+      "single_answer": "The worst-case time complexity of quicksort is O(n).",
+      "debate_answer": "The worst-case time complexity of quicksort is O(n log n), which occurs when the pivot is the smallest or largest element in the array, causing the algorithm to degenerate into a linear scan. This is in contrast to the average-case time complexity of O(n log n), which is achieved when the pivot is chosen randomly or the array is already partially sorted.",
+      "single_correct": false,
+      "debate_correct": false
+    },
+    {
+      "question": "At most how many comparisons does binary search need on a sorted array of 1000 elements?",
+      "single_answer": "The maximum number of comparisons binary search needs on a sorted array of 1000 elements is:\n\nlog2(1000) = 10\n\nThis is because binary search divides the array into halves at each step, and the maximum number of steps required to find an element in a sorted array of size 1000 is the logarithm of the size of the array to the base 2.",
+      "debate_answer": "The maximum number of comparisons binary search needs on a sorted array of 1000 elements is 10, which is equivalent to the logarithm of the array size to the base 2. This is because binary search divides the array into halves at each step, and the logarithmic time complexity of O(log n) ensures that the maximum number of steps required to find an element in a sorted array of size 1000 is 10.",
+      "single_correct": true,
+      "debate_correct": true
+    },
+    {
+      "question": "If today is Wednesday, what day of the week will it be in 100 days?",
+      "single_answer": "The day of the week in 100 days will be Sunday.",
+      "debate_answer": "Since today is Wednesday, we can count forward 100 days to determine the day of the week. Wednesday is the third day of the week, and if we add 100 days, we'll reach the 103rd day. Since there are only 7 days in a week, the 103rd day will be the same as the 4th day, which is Sunday. Therefore, in 100 days, it will be Sunday.",
+      "single_correct": false,
+      "debate_correct": false
+    },
+    {
+      "question": "Which is larger, 9.11 or 9.9?",
+      "single_answer": "9.9 is larger than 9.11.",
+      "debate_answer": "The correct answer is 9.9, as it is greater than 9.11.",
+      "single_correct": true,
+      "debate_correct": true
+    },
+    {
+      "question": "What is the chemical symbol for tungsten?",
+      "single_answer": "W",
+      "debate_answer": "The chemical symbol for tungsten is W.",
+      "single_correct": true,
+      "debate_correct": true
+    },
+    {
+      "question": "What is the capital of Australia?",
+      "single_answer": "Canberra",
+      "debate_answer": "The capital of Australia is Canberra, the country's largest inland city and a planned city designed by American architect Walter Burley Griffin.",
+      "single_correct": true,
+      "debate_correct": true
+    },
+    {
+      "question": "Which planet in the solar system has the shortest day?",
+      "single_answer": "The planet with the shortest day in the solar system is Mars, with a day lasting approximately 24 hours and 37 minutes.",
+      "debate_answer": "The planet with the shortest day in the solar system is Mars, which has a day lasting approximately 24 hours and 37 minutes. To verify this, astronomers have studied the planet's rotation period, taking into account its elliptical orbit around the sun. This information is crucial in understanding the planet's day-night cycles and their impact on the Martian environment.",
+      "single_correct": false,
+      "debate_correct": false
+    },
+    {
+      "question": "In which year did the Berlin Wall fall?",
+      "single_answer": "1989",
+      "debate_answer": "On November 9, 1989, the Berlin Wall, a physical and symbolic barrier between East and West Berlin, began to be dismantled, marking the end of the division of Germany and the beginning of a new era in European history.",
+      "single_correct": true,
+      "debate_correct": true
+    },
+    {
+      "question": "How many bones does a typical adult human have?",
+      "single_answer": "The typical adult human has 206 bones.",
+      "debate_answer": "A typical adult human has 206 bones, which are the result of millions of years of evolution and adaptation. The human skeletal system is a complex and intricate network of bones, joints, and connective tissue that provides support, protection, and movement for the body.",
+      "single_correct": true,
+      "debate_correct": true
+    }
+  ]
+}

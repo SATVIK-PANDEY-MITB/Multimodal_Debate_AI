@@ -1,5 +1,6 @@
 {
   "summary": {
+    "version": "current, run 1",
     "model": "llama3",
     "rounds": 1,
     "questions": 20,

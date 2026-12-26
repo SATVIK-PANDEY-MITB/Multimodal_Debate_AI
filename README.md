@@ -226,14 +226,17 @@ Model calls are mocked, so Ollama is not needed. The suite covers debate flow an
 
 ## Does debating help?
 
-A little, on a small test. `llama3` answered 20 questions with known answers, once directly and once through a one-round debate:
+It did in every run so far, by 1 to 4 answers out of 20. The test asks `llama3` 20 questions with known answers and compares one direct answer with the result of a one-round debate. I ran it on the original version of this project and twice on the current one:
 
-| | Correct |
-|---|---|
-| Single answer (the logical agent's opening) | 11 / 20 |
-| Final answer after the debate | 13 / 20 |
+| Version | Single answer | After the debate | Fixed | Broken |
+|---|---|---|---|---|
+| Original | 11 / 20 | **12 / 20** | 2 | 1 |
+| Current, run 1 | 11 / 20 | **13 / 20** | 3 | 1 |
+| Current, run 2 | 12 / 20 | **16 / 20** | 4 | 0 |
 
-The debate fixed 3 wrong answers (a speed calculation, a discount and the complexity of quicksort) and broke 1 that was right. **With 20 questions and one run, that difference could be chance.** Of the 9 single answers that were wrong, 6 were still wrong after the debate, often with a longer and more confident explanation.
+"Single answer" is the logical agent's opening answer. "Fixed" and "broken" count answers the debate corrected or made wrong.
+
+**This is a good sign, not proof.** With 20 questions, the two runs of the same code already differ by 3 answers, and the original was run only once. Many wrong answers also survive the debate, often with a longer and more confident explanation.
 
 The questions, every answer and the grades are in [evaluation/](evaluation/). Grading uses text patterns, and the published grades were also checked by reading each answer. To repeat it (13 minutes on the laptop mentioned below):
 
