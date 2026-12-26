@@ -32,6 +32,8 @@ def _path(name, default):
 
 
 OLLAMA_MODEL = _text("OLLAMA_MODEL", "llama3")
+# Optional: a different model for judging and scoring. Empty means "same as the debaters".
+OLLAMA_JUDGE_MODEL = _text("OLLAMA_JUDGE_MODEL", "")
 OLLAMA_VISION_MODEL = _text("OLLAMA_VISION_MODEL", "moondream")
 OLLAMA_BASE_URL = _text("OLLAMA_BASE_URL", "http://127.0.0.1:11434").rstrip("/")
 OLLAMA_URL = _text("OLLAMA_URL", f"{OLLAMA_BASE_URL}/api/generate")

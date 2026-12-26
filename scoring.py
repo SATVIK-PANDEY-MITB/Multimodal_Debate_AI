@@ -15,7 +15,7 @@ SCORE_SCHEMA = {
 }
 
 
-def _validate_scores(data):
+def _validate_scores(data, first, second):
     def side(values):
         scores = {}
         for name in CRITERIA:
@@ -26,11 +26,13 @@ def _validate_scores(data):
         scores["total"] = sum(scores.values())
         return scores
 
-    return {"logical": side(data["answer_1"]), "creative": side(data["answer_2"])}
+    return {first: side(data["answer_1"]), second: side(data["answer_2"])}
 
 
-def score_answers(logical, creative, context, question, model=None):
+def score_answers(logical, creative, context, question, model=None, swap=False):
     """Return 1-10 scores per side plus totals, or None if the model gave none."""
+    first, second = ("creative", "logical") if swap else ("logical", "creative")
+    answers = {"logical": logical, "creative": creative}
     prompt = f"""You are a scoring AI. Score both answers from 1 to 10 on:
 - correctness
 - clarity
@@ -43,13 +45,15 @@ Context:
 {context or "(none)"}
 
 Answer 1:
-{logical}
+{answers[first]}
 
 Answer 2:
-{creative}
+{answers[second]}
 
 Return JSON only."""
-    return call_llm_json(prompt, SCORE_SCHEMA, _validate_scores, max_length=200, model=model)
+    return call_llm_json(
+        prompt, SCORE_SCHEMA, lambda data: _validate_scores(data, first, second), max_length=200, model=model
+    )
 
 
 def score_leader(scores):

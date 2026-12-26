@@ -162,17 +162,22 @@ Return ONLY improved answer.
 # -------------------------------
 # JUDGE AGENT
 # -------------------------------
-def _validate_verdict(data):
-    winner = {"ANSWER_1": "logical", "ANSWER_2": "creative"}[data["winner"]]
+def _validate_verdict(data, first, second):
+    winner = {"ANSWER_1": first, "ANSWER_2": second}[data["winner"]]
     # Readers never see the ANSWER_1/ANSWER_2 labels, so use the agent names instead.
-    reason = re.sub(r"\banswer[ _]?1\b", "the logical answer", str(data["reason"]), flags=re.IGNORECASE)
-    reason = re.sub(r"\banswer[ _]?2\b", "the creative answer", reason, flags=re.IGNORECASE).strip()
+    reason = re.sub(r"\banswer[ _]?1\b", f"the {first} answer", str(data["reason"]), flags=re.IGNORECASE)
+    reason = re.sub(r"\banswer[ _]?2\b", f"the {second} answer", reason, flags=re.IGNORECASE).strip()
     reason = re.sub(r"(^|[.!?]\s+)the ", r"\1The ", reason)
     return {"winner": winner, "reason": reason}
 
 
-def judge_agent(logical, creative, context, question, model=None):
-    """Return {"winner": "logical"|"creative", "reason": str}, or None if undecided."""
+def judge_agent(logical, creative, context, question, model=None, swap=False):
+    """Return {"winner": "logical"|"creative", "reason": str}, or None if undecided.
+
+    `swap` shows the creative answer first, to even out position bias over a debate.
+    """
+    first, second = ("creative", "logical") if swap else ("logical", "creative")
+    answers = {"logical": logical, "creative": creative}
     prompt = f"""
 You are a strict evaluator.
 
@@ -195,9 +200,11 @@ Context:
 {context or "(none)"}
 
 ANSWER_1:
-{logical}
+{answers[first]}
 
 ANSWER_2:
-{creative}
+{answers[second]}
 """
-    return call_llm_json(prompt, JUDGE_SCHEMA, _validate_verdict, max_length=250, model=model)
+    return call_llm_json(
+        prompt, JUDGE_SCHEMA, lambda data: _validate_verdict(data, first, second), max_length=250, model=model
+    )

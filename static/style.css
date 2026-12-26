@@ -49,6 +49,13 @@ select { padding: 7px 8px; max-width: 200px; }
 .empty { margin-top: 40px; max-width: 65ch; color: var(--muted); display: grid; gap: 10px; }
 .examples { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; margin-top: 10px; }
 .examples button { text-align: left; }
+.history { margin-top: 28px; color: var(--ink); }
+.history h2 { font-size: 18px; }
+.history ul { list-style: none; margin: 6px 0 0; padding: 0; }
+.history button { width: 100%; text-align: left; background: none; border: 0; border-bottom: 1px solid var(--line); padding: 11px 0; }
+.history button:hover .title { text-decoration: underline; }
+.history .title { display: block; font-weight: 600; overflow-wrap: anywhere; }
+.history .when { color: var(--muted); font-size: 14px; }
 .progress { margin: 24px 0; color: var(--muted); font-variant-numeric: tabular-nums; }
 .progress::before { content: ""; display: inline-block; width: 12px; height: 12px; margin-right: 10px; border: 2px solid var(--line); border-top-color: var(--ink); border-radius: 50%; vertical-align: -1px; animation: spin 1s linear infinite; }
 @keyframes spin { to { transform: rotate(1turn); } }

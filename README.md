@@ -1,5 +1,7 @@
 # Multimodal Debate AI
 
+[![Tests](https://github.com/SATVIK-PANDEY-MITB/Multimodal_Debate_AI/actions/workflows/tests.yml/badge.svg)](https://github.com/SATVIK-PANDEY-MITB/Multimodal_Debate_AI/actions/workflows/tests.yml)
+
 Two AI agents answer the same question, a critic reviews them, they revise, and a judge picks the stronger answer. It also describes, reads and questions images. Everything runs locally through [Ollama](https://ollama.com): no paid API and no data leaving your machine.
 
 ![Debate result showing the winning answer, the judge's reason and the scores per round](docs/screenshots/debate-result.png)
@@ -12,6 +14,8 @@ A single prompt gives you a single answer and no sense of its weak points. This 
 
 - **Multi-agent debate** with Answer (logical and creative), Critic, Refiner and Judge roles, for 1 to 5 rounds
 - **Web interface** that streams each round as it finishes, plus a **command line interface** on the same backend
+- **Fairer judging**: the order of the two answers alternates between verdicts, and a separate judge model can be set
+- **Past debates** can be reopened in the browser without running the model again
 - **Local document retrieval** that adds context from `docs/` only when a document is relevant
 - **Five image modes**: describe, OCR, question answering, classification and chart analysis
 - **Structured model output**: judge, critic and score replies are requested through JSON schemas and validated
@@ -25,7 +29,7 @@ All screenshots show real runs with `llama3` and `moondream`.
 | | |
 |---|---|
 | ![Debate start screen with question box, model and round selectors](docs/screenshots/debate-start.png) | ![Round view with both answers, scores and critiques](docs/screenshots/debate-round.png) |
-| **Start a debate**: question, model and number of rounds | **Inside a round**: revised answers, scores and the critique behind each revision |
+| **Start a debate** or reopen a past one | **Inside a round**: revised answers, scores and the critique behind each revision |
 | ![Image tab with a generated description of a puppy](docs/screenshots/image-description.png) | ![OCR result for the sample chart](docs/screenshots/image-ocr.png) |
 | **Image description** of the bundled `dog.png` | **OCR** on the bundled `chart.png`: the title is read, the axis labels are missed |
 | ![Notice explaining that Ollama is not reachable](docs/screenshots/ollama-offline.png) | <img src="docs/screenshots/debate-mobile.png" alt="Debate result on a phone-sized screen" width="260"> |
@@ -89,6 +93,8 @@ Multimodal_Debate_AI/
 ├── config.py                    Settings from the environment or .env
 ├── docs/                        Knowledge base (*.txt) and screenshots/
 ├── examples/sample_debate.json  Log of a real debate
+├── evaluation/                  Debate vs. single answer: script, questions, results
+├── .github/workflows/tests.yml  Runs the tests on every push
 ├── tests/                       Automated tests (no model needed)
 ├── dog.png, chart.png           Sample images
 ├── create_chart.py              Regenerates chart.png (needs matplotlib and numpy)
@@ -139,6 +145,7 @@ If PowerShell blocks the activation script, skip activation and use `.\.venv\Scr
 | Variable | Default | Purpose |
 |---|---|---|
 | `OLLAMA_MODEL` | `llama3` | Text model for the debate |
+| `OLLAMA_JUDGE_MODEL` | same as the debate model | Text model for judging and scoring |
 | `OLLAMA_VISION_MODEL` | `moondream` | Vision model for images |
 | `OLLAMA_BASE_URL` | `http://127.0.0.1:11434` | Ollama server address |
 | `OLLAMA_REQUEST_TIMEOUT` | `180` | Seconds allowed per model call |
@@ -198,6 +205,23 @@ python -m unittest discover -s tests -v
 
 Model calls are mocked, so Ollama is not needed. The suite covers debate flow and winner selection, malformed model output, connection failures, retrieval, image handling, the CLI and the web API. It does not measure how good the model's answers are.
 
+## Does debating help?
+
+A little, on a small test. `llama3` answered 20 questions with known answers, once directly and once through a one-round debate:
+
+| | Correct |
+|---|---|
+| Single answer (the logical agent's opening) | 11 / 20 |
+| Final answer after the debate | 13 / 20 |
+
+The debate fixed 3 wrong answers (a speed calculation, a discount and the complexity of quicksort) and broke 1 that was right. **With 20 questions and one run, that difference could be chance.** Of the 9 single answers that were wrong, 6 were still wrong after the debate, often with a longer and more confident explanation.
+
+The questions, every answer and the grades are in [evaluation/](evaluation/). Grading uses text patterns, and the published grades were also checked by reading each answer. To repeat it (13 minutes on the laptop mentioned below):
+
+```bash
+python evaluation/evaluate.py --rounds 1
+```
+
 ## Troubleshooting
 
 | Problem | Fix |
@@ -211,13 +235,13 @@ Model calls are mocked, so Ollama is not needed. The suite covers debate flow an
 
 ## Limitations
 
-- **Answers, critiques, scores and verdicts can all be wrong.** One model plays every role, so its blind spots are shared and the judge is not an independent fact checker.
-- The judge always sees the logical answer first, so position bias is possible.
+- **Answers, critiques, scores and verdicts can all be wrong.** By default one model plays every role, so its blind spots are shared and the judge is not an independent fact checker.
+- The judge sees the two answers in alternating order, but a single verdict can still be affected by position.
 - **`moondream` is small and unreliable on charts and dense text.** On the bundled chart it read the title correctly but called a rising line a decline and named July as the best month on an axis that runs from 1 to 5. Try a larger vision model through `OLLAMA_VISION_MODEL` for that kind of image.
 - A debate makes roughly 6 to 8 model calls per round, so it is slow on modest hardware. As one data point, two-round debates with `llama3` took between 2.5 and 4.5 minutes on a laptop with a 6 GB RTX 3050.
 - Keyword retrieval does not understand synonyms, and whole documents are passed as context, so keep them short.
 
-Possible next steps: separate models for judge and debaters, alternating answer order, splitting long documents, and an evaluation set to measure whether debating improves answers.
+Possible next steps: a larger evaluation set, splitting long documents, and comparing different judge models.
 
 ## Author
 

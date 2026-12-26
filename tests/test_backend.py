@@ -63,6 +63,16 @@ class StructuredOutputTests(unittest.TestCase):
             verdict = judge_agent("a", "b", "", "q")
         self.assertEqual(verdict, {"winner": "creative", "reason": "The logical answer omits 2 cases. The creative answer is complete."})
 
+    def test_swapped_order_still_credits_the_right_side(self):
+        with model_says('{"reason": "Answer 1 is clearer", "winner": "ANSWER_1"}') as post:
+            verdict = judge_agent("LOGIC", "CREATE", "", "q", swap=True)
+        self.assertEqual(verdict, {"winner": "creative", "reason": "The creative answer is clearer"})
+        prompt = post.call_args.kwargs["json"]["prompt"]
+        self.assertLess(prompt.index("CREATE"), prompt.index("LOGIC"))
+        low, high = ({"correctness": n, "clarity": n, "confidence": n} for n in (2, 9))
+        with model_says(json.dumps({"answer_1": high, "answer_2": low})):
+            self.assertEqual(score_leader(score_answers("a", "b", "", "q", swap=True)), "creative")
+
     def test_judge_retries_once_then_reports_no_verdict(self):
         with model_says("truncated {", '{"reason": "ok", "winner": "ANSWER_1"}'):
             self.assertEqual(judge_agent("a", "b", "", "q")["winner"], "logical")

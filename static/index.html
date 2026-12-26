@@ -30,6 +30,7 @@
           <label>Model <select id="debate-model"></select></label>
           <label>Rounds <select id="rounds"></select></label>
           <span class="spacer"></span>
+          <button type="button" id="back" class="plain" hidden>Past debates</button>
           <button type="button" id="stop" class="plain" hidden>Stop</button>
           <button type="submit" id="start" class="primary">Start debate</button>
         </div>
@@ -42,6 +43,10 @@
           <button type="button" class="plain">Why does binary search need sorted data?</button>
           <button type="button" class="plain">How does temperature change an LLM's output?</button>
           <button type="button" class="plain">Should a small team start with a monolith or microservices?</button>
+        </div>
+        <div id="history" class="history" hidden>
+          <h2>Past debates</h2>
+          <ul id="history-list"></ul>
         </div>
       </div>
 

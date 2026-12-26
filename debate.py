@@ -10,7 +10,7 @@ from datetime import datetime
 from pathlib import Path
 
 from agents import answer_agent, critic_agent, judge_agent, refiner_agent
-from config import DEBATE_ROUNDS, LOG_DIR, MAX_ROUNDS, MIN_ROUNDS, OLLAMA_MODEL
+from config import DEBATE_ROUNDS, LOG_DIR, MAX_ROUNDS, MIN_ROUNDS, OLLAMA_JUDGE_MODEL, OLLAMA_MODEL
 from rag import retrieve
 from scoring import score_answers, score_leader
 from utils import LLMError, call_llm
@@ -30,8 +30,13 @@ _META_PREFIX = re.compile(
     r")\s*",
     re.IGNORECASE,
 )
-# "Note: I condensed the answer..." is about the edit; a factual "Note: ..." is kept.
-_EDIT_NOTE = re.compile(r"\n\s*[(*]*Note:?\**:?\s+I(?:'ve)?\s.*\Z", re.IGNORECASE | re.DOTALL)
+# "Note: I condensed..." and "I've rewritten the answer..." are about the edit; a factual
+# "Note: ..." is kept.
+_EDIT_NOTE = re.compile(
+    r"\n\s*[(*]*(?:Note:?\**:?\s+I(?:'ve)?\s"
+    r"|I(?:'ve| have)?\s+(?:rewrote|rewritten|revised|condensed|refined|improved)\s+the\s).*\Z",
+    re.IGNORECASE | re.DOTALL,
+)
 _LEADING_HEADING = re.compile(r"^\s*#{1,6}\s[^\n]*\n+")
 
 
@@ -94,6 +99,37 @@ def write_debate_log(payload, log_dir=LOG_DIR):
     return path
 
 
+def list_debates(log_dir=LOG_DIR, limit=20):
+    """Completed debates, newest first. Files in other formats are skipped."""
+    debates = []
+    for path in sorted(Path(log_dir).glob("debate_*.json"), reverse=True):
+        record = load_debate(path.name, log_dir)
+        if record:
+            debates.append({
+                "id": path.name,
+                "question": record["question"],
+                "timestamp": record["timestamp"],
+                "winner": record["final"]["winner"],
+                "rounds": len(record["rounds"]),
+            })
+        if len(debates) == limit:
+            break
+    return debates
+
+
+def load_debate(name, log_dir=LOG_DIR):
+    """Return a completed debate by file name, or None. Only plain log names are accepted."""
+    if not re.fullmatch(r"debate_[a-z0-9_]+\.json", name):
+        return None
+    try:
+        record = json.loads((Path(log_dir) / name).read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+    if isinstance(record, dict) and record.get("status") == "completed" and record.get("final"):
+        return record
+    return None
+
+
 def _save_log(record, log_dir):
     """Return (path, error). A full disk or bad path must not cost a finished debate."""
     try:
@@ -136,6 +172,7 @@ def iter_debate(question, rounds=DEBATE_ROUNDS, model=None, log_dir=LOG_DIR):
     """Run a debate and yield progress events (dicts with a "type" key)."""
     question = validate_request(question, rounds)
     model = model or OLLAMA_MODEL
+    judge_model = OLLAMA_JUDGE_MODEL or model
 
     sources = retrieve(question)
     context = "\n\n".join(source["text"] for source in sources)
@@ -144,6 +181,7 @@ def iter_debate(question, rounds=DEBATE_ROUNDS, model=None, log_dir=LOG_DIR):
         "status": "failed",
         "question": question,
         "model": model,
+        "judge_model": judge_model,
         "rounds_requested": rounds,
         "sources": sources,
         "initial_answers": {},
@@ -164,7 +202,7 @@ def iter_debate(question, rounds=DEBATE_ROUNDS, model=None, log_dir=LOG_DIR):
         yield {"type": "initial", "answers": dict(answers)}
 
         yield {"type": "status", "message": "Judge is comparing the opening answers"}
-        verdict = judge_agent(answers["logical"], answers["creative"], context, question, model=model)
+        verdict = judge_agent(answers["logical"], answers["creative"], context, question, model=judge_model)
         record["opening_verdict"] = verdict
         yield {"type": "opening_verdict", "verdict": verdict}
 
@@ -187,9 +225,12 @@ def iter_debate(question, rounds=DEBATE_ROUNDS, model=None, log_dir=LOG_DIR):
                 )
 
             yield {"type": "status", "message": f"Round {number}: scoring and judging"}
-            scores = score_answers(answers["logical"], answers["creative"], context, question, model=model)
+            # Alternate which answer is shown first, starting opposite to the opening verdict.
+            pair = (answers["logical"], answers["creative"], context, question)
+            swap = number % 2 == 1
+            scores = score_answers(*pair, model=judge_model, swap=swap)
             previous = verdict
-            verdict = judge_agent(answers["logical"], answers["creative"], context, question, model=model)
+            verdict = judge_agent(*pair, model=judge_model, swap=swap)
             entry = {
                 "round": number,
                 "critiques": critiques,

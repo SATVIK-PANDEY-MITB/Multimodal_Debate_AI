@@ -50,6 +50,13 @@ class WebTests(unittest.TestCase):
             with self.subTest(body):
                 self.assertEqual(self.client.post("/api/debate", json=body).status_code, 400)
 
+    @patch("web.list_debates", return_value=[{"id": "debate_1.json"}])
+    def test_saved_debates(self, _list):
+        self.assertEqual(self.client.get("/api/debates").get_json(), [{"id": "debate_1.json"}])
+        self.assertEqual(self.client.get("/api/debates/nothing.json").status_code, 404)
+        with patch("web.load_debate", return_value={"question": "q"}):
+            self.assertEqual(self.client.get("/api/debates/debate_1.json").get_json(), {"question": "q"})
+
     def post_image(self, **fields):
         return self.client.post("/api/image", data={"image": (png(), "a.png"), **fields})
 
