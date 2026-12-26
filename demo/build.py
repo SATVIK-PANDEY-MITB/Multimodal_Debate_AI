@@ -11,6 +11,8 @@ REPOSITORY = "https://github.com/SATVIK-PANDEY-MITB/Multimodal_Debate_AI"
 STYLE = """
 .demo-banner { background: var(--logical-soft); border-radius: 8px; padding: 12px 16px; margin-bottom: 24px; }
 .demo-banner a { color: var(--logical); font-weight: 600; }
+.demo-footer { margin-top: 56px; padding-top: 16px; border-top: 1px solid var(--line); color: var(--muted); }
+.demo-footer a { color: var(--logical); }
 .demo-locked { cursor: default; }
 """
 
@@ -25,7 +27,7 @@ def main():
     page = page.replace("<p>To ask about your own file, attach a PDF, Word or text document. It stays on this computer.</p>", "")
     page = page.replace(
         "<p>Everything runs on your machine, so a full debate can take a few minutes.</p>",
-        "<p>Pick a recorded question. The last one is answered from an attached PDF.</p>",
+        "<p>Pick a recorded question, or attach the sample PDF to see a debate about a document.</p>",
     )
     (SITE / "index.html").write_text(page, encoding="utf-8")
     shutil.copy(ROOT / "static" / "app.js", SITE)
