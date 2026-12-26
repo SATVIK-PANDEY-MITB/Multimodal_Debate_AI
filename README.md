@@ -246,6 +246,12 @@ python evaluation/evaluate.py --rounds 1
 
 ## Online demo
 
+| | Online demo | Full app on your computer |
+|---|---|---|
+| Your own questions | No, recorded runs only | Yes |
+| Your own documents and images | No, samples only | Yes |
+| Needs Ollama | No | Yes |
+
 GitHub Pages can only host static files, and the models need a computer with enough memory, so the [demo](https://satvik-pandey-mitb.github.io/Multimodal_Debate_AI/) replays recorded runs. It uses the same page and scripts as the real app; only the network calls are replaced ([demo/demo.js](demo/demo.js)). `python demo/build.py` builds it into `site/`, which is published on the `gh-pages` branch.
 
 ## Troubleshooting
