@@ -1,289 +1,125 @@
-import json
-import os
-import re
-import sys
-from datetime import datetime
+"""Command line entry point: debates by default, image analysis with "cv"."""
 import argparse
+import sys
 
-from agents import answer_agent, critic_agent, refiner_agent, judge_agent
-from cv_tools import run_cv_mode
-from rag import retrieve_context
-from scoring import score_answers
-from utils import call_llm
-
-
-
-
-
-ROUNDS = 3
-
-MAX_ANSWER_CHARS = 1000
-
-MAX_ANSWER_SENTENCES = 6
-
-META_PREFIX_PATTERNS = [
-    r"^\s*here is (the )?(rewritten|improved|refined) answer\s*[:\-]?\s*",
-    r"^\s*(rewritten|improved|refined) answer\s*[:\-]?\s*",
-    r"^\s*answer\s*[:\-]\s*",
-]
-
-DEFAULT_LOG_DIR = "logs"
-
-
-def _count_sentences(text):
-    return len(re.findall(r"[^.!?]+[.!?]", text))
-
-
-def _truncate_sentences(text,max_sentences=MAX_ANSWER_SENTENCES):
-    parts = re.split(r"(?<=[.!?])\s+", text.strip())
-    if len(parts) <= max_sentences:
-        return text.strip()
-    return " ".join(parts[:max_sentences]).strip()
-
-
-def _strip_meta_prefix(text):
-    if not text:
-        return text
-
-    cleaned = text.strip()
-
-    # Remove markdown headings and labels often added by LLMs before the real answer.
-    cleaned = re.sub(r"^\s*#{1,6}\s*.*$", "", cleaned, flags=re.MULTILINE).strip()
-
-    # Remove one-line prefaces like "Here is the rewritten answer:".
-    for pattern in META_PREFIX_PATTERNS:
-        cleaned = re.sub(pattern, "", cleaned, flags=re.IGNORECASE).strip()
-
-    # If there is a leading label line before a blank line, keep content after it.
-    cleaned = re.sub(
-        r"^\s*(here is[^\n]*|rewritten answer[^\n]*|improved answer[^\n]*)\n+",
-        "",
-        cleaned,
-        flags=re.IGNORECASE,
-    ).strip()
-
-    return cleaned
-
-
-
-def _needs_normalization(text):
-
-    if not text:
-
-        return False
-    
-    lowered = text.lower().strip()
-
-    meta_markers = [
-
-        "here is",
-        "i have rewritten",
-        "note:",
-        "rewritten answer",
-
-    ]
-
-
-    has_meta = any(marker in lowered for marker in meta_markers)
-    too_long = len(text) > MAX_ANSWER_CHARS
-    too_many_sentences = _count_sentences(text) > MAX_ANSWER_SENTENCES
-
-    return has_meta or too_long or too_many_sentences
-
-
-
-def _normalize_answer(text, question):
-
-    if not text or text.startswith("LLM_ERROR:"):
-        return text
-    
-    cleaned = _strip_meta_prefix(text)
-
-    if not _needs_normalization(cleaned):
-        return cleaned
-    
-
-    prompt = f"""
-    Rewrite the answer to make it complete and concise.
-
-
-Rules:
-- Keep the core meaning and factual content.
-- Remove meta commentary, notes, and self-references.
-- Do not include markdown headings unless user asked.
-- Maximum {MAX_ANSWER_SENTENCES} sentences.
-- Maximum {MAX_ANSWER_CHARS} characters.
-- Use grammatically correct English.
-
-
-
-Question:
-{question}
-
-Answer:
-{cleaned}
-
-Return ONLY the cleaned answer.
-
-"""
-    
-    rewritten = call_llm(prompt, max_length=280, temperature=0.0).strip()
-
-    if rewritten and not rewritten.startswith("LLM_ERROR:"):
-        cleaned = _strip_meta_prefix(rewritten)
-
-    cleaned = _truncate_sentences(cleaned, max_sentences=MAX_ANSWER_SENTENCES)
-
-    if len(cleaned) > MAX_ANSWER_CHARS:
-        cleaned = cleaned[:MAX_ANSWER_CHARS].rstrip()
-
-    return cleaned
-
-
-def _build_log_path(question, log_dir=DEFAULT_LOG_DIR):
-    os.makedirs(log_dir, exist_ok=True)
-    timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
-    slug = re.sub(r"[^a-zA-Z0-9]+", "_", question).strip("_").lower()
-    slug = (slug[:40] or "debate").strip("_")
-    return os.path.join(log_dir, f"debate_{timestamp}_{slug}.json")
-
-
-def _write_debate_log(payload, log_dir=DEFAULT_LOG_DIR):
-    log_path = _build_log_path(payload.get("question", "debate"), log_dir=log_dir)
-    with open(log_path, "w", encoding="utf-8") as file_handle:
-        json.dump(payload, file_handle, indent=2, ensure_ascii=True)
-    return log_path
+from config import DEBATE_ROUNDS, LOG_DIR, MAX_ROUNDS, MIN_ROUNDS, OLLAMA_MODEL, OLLAMA_VISION_MODEL
+from cv_tools import VALID_CV_MODES, run_cv_mode
+from debate import SIDES, iter_debate
+from scoring import CRITERIA
+from utils import LLMError
 
 
 def _run_cv_cli(argv):
-    parser = argparse.ArgumentParser(prog="main.py cv", description="Run CV features on an image")
+    parser = argparse.ArgumentParser(prog="main.py cv", description="Analyze an image with a vision model")
     parser.add_argument("--image", required=True, help="Path to the image file")
-    parser.add_argument(
-        "--mode",
-        choices=["ocr", "qa", "classify", "chart", "describe"],
-        default="describe",
-        help="CV action to perform",
-    )
-    parser.add_argument("--question", default="", help="Question for image QA or chart analysis")
-    parser.add_argument("--model", default="", help="Optional Ollama vision model override")
+    parser.add_argument("--mode", choices=VALID_CV_MODES, default="describe", help="What to do with the image")
+    parser.add_argument("--question", default="", help="Question for the qa and chart modes")
+    parser.add_argument("--model", default="", help=f"Vision model (default: {OLLAMA_VISION_MODEL})")
     args = parser.parse_args(argv)
+    print(run_cv_mode(args.image, mode=args.mode, question=args.question or None, model=args.model or None))
 
-    result = run_cv_mode(
-        args.image,
-        mode=args.mode,
-        question=args.question or None,
-        model=args.model or None,
+
+def _print_verdict(verdict):
+    if verdict:
+        print(f"\nJudge: {verdict['winner']} - {verdict['reason']}")
+    else:
+        print("\nJudge: no usable verdict")
+
+
+def _print_round(event):
+    print(f"\n=== ROUND {event['round']} ===")
+    for side in SIDES:
+        critique = event["critiques"][side]
+        print(f"\n[{side}] critique:")
+        if critique is None:
+            print("  No usable critique; answer carried forward unchanged.")
+        else:
+            for name, comment in critique.items():
+                if name != "action_items":
+                    print(f"  {name}: {comment}")
+            for item in critique["action_items"]:
+                print(f"  -> {item}")
+        print(f"\n[{side}] answer:\n{event['answers'][side]}")
+
+    if event["scores"]:
+        print("\nScores (1-10):")
+        for side in SIDES:
+            values = event["scores"][side]
+            parts = ", ".join(f"{name} {values[name]}" for name in CRITERIA)
+            print(f"  {side}: {parts} (total {values['total']}/30)")
+    else:
+        print("\nScores: the model returned no usable scores")
+    _print_verdict(event["verdict"])
+
+
+def run_system(question, rounds=DEBATE_ROUNDS, model=None, log_dir=LOG_DIR):
+    """Run a debate, print it as it happens and return the full record."""
+    for event in iter_debate(question, rounds=rounds, model=model, log_dir=log_dir):
+        kind = event["type"]
+        if kind == "status":
+            print(f"... {event['message']}", file=sys.stderr, flush=True)
+        elif kind == "context":
+            names = ", ".join(source["source"] for source in event["sources"])
+            print(f"Retrieved context: {names or 'none (no relevant document)'}")
+        elif kind == "initial":
+            print("\n=== OPENING ANSWERS ===")
+            for side in SIDES:
+                print(f"\n[{side}]\n{event['answers'][side]}")
+        elif kind == "opening_verdict":
+            _print_verdict(event["verdict"])
+        elif kind == "round":
+            _print_round(event)
+        elif kind == "done":
+            final = event["result"]["final"]
+            print("\n=== FINAL WINNER ===")
+            print(f"{final['winner'] or 'No decision'} (decided by: {final['decided_by']})")
+            print(f"Reason: {final['reason']}")
+            if final["answer"]:
+                print(f"\n{final['answer']}")
+            if event["log_error"]:
+                print(f"\nWarning: {event['log_error']}", file=sys.stderr)
+            else:
+                print(f"\nDebate log saved to: {event['log_path']}")
+            return event["result"]
+
+
+def _run_debate_cli(argv):
+    parser = argparse.ArgumentParser(
+        prog="main.py",
+        description="Run a multi-agent debate on a question.",
+        epilog='For images: python main.py cv --help. For the web interface: python web.py',
     )
-
-    print(result)
-
-
-
-def run_system(question):
-
-    context = retrieve_context(question)
-
-    # Step 1: Initialize answers
-    ans_logical = answer_agent(context, question, style="logical")
-    ans_creative = answer_agent(context, question, style="creative")
-
-    ans_logical = _normalize_answer(ans_logical,question)
-
-    ans_creative = _normalize_answer(ans_creative,question)
-
-    print("\nInitial Answers:")
-    print("Logical Agent:", ans_logical)
-    print("Creative Agent:", ans_creative)
-
-    initial_logical = ans_logical
-    initial_creative = ans_creative
-
-    previous_winner = None
-    round_logs = []
-
-    # Multi-round iterative debate
-    for round_num in range(1, ROUNDS + 1):
-        print(f"\n=== ROUND {round_num} ===")
-
-        # Judge selects best answer
-        winner = judge_agent(ans_logical, ans_creative, context, question, previous_winner)
-        print("\nJudge decision:", winner)
-        previous_winner = winner
-
-        # Critic reviews both answers for fairness
-        feedback_logical = critic_agent(context, question, ans_logical)
-        feedback_creative = critic_agent(context, question, ans_creative)
-
-        print("\nCritic Feedback Logical:", feedback_logical)
-        print("Critic Feedback Creative:", feedback_creative)
-
-        # Refine both answers
-        ans_logical = refiner_agent(context, question, ans_logical, feedback_logical)
-        ans_creative = refiner_agent(context, question, ans_creative, feedback_creative)
+    parser.add_argument("question", nargs="*", help="Question to debate (prompted for if omitted)")
+    parser.add_argument(
+        "--rounds", type=int, choices=range(MIN_ROUNDS, MAX_ROUNDS + 1), default=DEBATE_ROUNDS,
+        help=f"Debate rounds (default: {DEBATE_ROUNDS})",
+    )
+    parser.add_argument("--model", default=None, help=f"Text model (default: {OLLAMA_MODEL})")
+    parser.add_argument("--log-dir", default=LOG_DIR, help="Folder for the JSON debate log")
+    args = parser.parse_args(argv)
+    question = " ".join(args.question) or input("Ask a question: ")
+    run_system(question, rounds=args.rounds, model=args.model, log_dir=args.log_dir)
 
 
-         
-        ans_logical = _normalize_answer(ans_logical, question)
-        ans_creative = _normalize_answer(ans_creative, question)
-
-
-        print("\nRefined Logical:", ans_logical)
-        print("Refined Creative:", ans_creative)
-
-        # Score both answers
-        scores = score_answers(ans_logical, ans_creative, context, question)
-        print("\nScores:", scores)
-
-        round_logs.append(
-            {
-                "round": round_num,
-                "judge_decision": winner,
-                "feedback": {
-                    "logical": feedback_logical,
-                    "creative": feedback_creative,
-                },
-                "refined_answers": {
-                    "logical": ans_logical,
-                    "creative": ans_creative,
-                },
-                "scores": scores,
-            }
-        )
-
-    print("\n=== FINAL WINNER ===")
-    final_winner = judge_agent(ans_logical, ans_creative, context, question, previous_winner)
-    print(final_winner)
-
-    log_payload = {
-        "timestamp": datetime.now().isoformat(timespec="seconds"),
-        "question": question,
-        "context": context,
-        "initial_answers": {
-            "logical": initial_logical,
-            "creative": initial_creative,
-        },
-        "rounds": round_logs,
-        "final_winner": final_winner,
-    }
-    log_path = _write_debate_log(log_payload)
-    print(f"Debate log saved to: {log_path}")
+def main(argv=None):
+    argv = sys.argv[1:] if argv is None else argv
+    for stream in (sys.stdout, sys.stderr):
+        # Models emit characters that legacy Windows code pages cannot print.
+        if hasattr(stream, "reconfigure"):
+            stream.reconfigure(errors="replace", line_buffering=True)
+    try:
+        if argv and argv[0] in {"cv", "--cv"}:
+            _run_cv_cli(argv[1:])
+        else:
+            _run_debate_cli(argv)
+    except (LLMError, ValueError, RuntimeError, OSError) as error:
+        print(f"Error: {error}", file=sys.stderr)
+        return 1
+    except (KeyboardInterrupt, EOFError):
+        print("\nStopped.", file=sys.stderr)
+        return 130
+    return 0
 
 
 if __name__ == "__main__":
-    if len(sys.argv) > 1 and sys.argv[1] in {"cv", "--cv"}:
-        _run_cv_cli(sys.argv[2:])
-        raise SystemExit(0)
-    elif len(sys.argv) > 1:
-        q = " ".join(sys.argv[1:]).strip()
-    else:
-        q = input("Ask a question: ").strip()
-
-    if not q:
-        raise SystemExit("Question cannot be empty.")
-
-    run_system(q)
-
-
-
-
-
+    raise SystemExit(main())

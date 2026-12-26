@@ -1,92 +1,88 @@
-import os
+"""Local document retrieval over the .txt files in docs/.
+
+Keyword matching is the default and needs nothing extra. Embedding search is opt-in
+(RETRIEVAL_MODE=embedding) because it pulls in a large package and a model download.
+Both return an empty list when nothing is relevant: no context is better than a
+document about something else.
+"""
 import re
+from functools import lru_cache
+
+from config import DOCS_DIR, RETRIEVAL_MODE
+
+EMBEDDING_MODEL = "all-MiniLM-L6-v2"
+MIN_SIMILARITY = 0.35
+
+STOPWORDS = set(
+    "about and answer are between can compare define describe difference does example explain for from "
+    "give has have how into its mean means one paragraph please sentence short simple tell terms that "
+    "the their them then there these they this use used using was were what when where which who why "
+    "will with work works would you your".split()
+)
 
 
-try:
-    from sentence_transformers import SentenceTransformer
-except Exception:
-    SentenceTransformer = None
+def load_documents(docs_dir=DOCS_DIR):
+    if not docs_dir.is_dir():
+        return []
+    documents = []
+    for path in sorted(docs_dir.glob("*.txt")):
+        text = path.read_text(encoding="utf-8-sig", errors="replace").strip()
+        if text:
+            documents.append({"source": path.name, "text": text})
+    return documents
 
 
-try:
-    import faiss
-except Exception:
-    faiss = None
+def _keywords(text):
+    words = re.findall(r"[a-z0-9]+", text.lower())
+    # Dropping a plural "s" lets "tokens" match "token" ("class" is left alone).
+    stems = (w[:-1] if len(w) > 3 and w.endswith("s") and not w.endswith("ss") else w for w in words)
+    return {w for w in stems if len(w) > 2 and w not in STOPWORDS}
 
 
-# Load documents from docs/
-docs_folder = "docs/"
-documents = []
-
-for filename in os.listdir(docs_folder):
-    if not filename.lower().endswith(".txt"):
-        continue
-    with open(os.path.join(docs_folder, filename), "r", encoding="utf-8") as file_handle:
-        documents.append(file_handle.read())
-
-
-embed_model = None
-doc_embeddings = None
-index = None
-
-if SentenceTransformer is not None and faiss is not None:
-    try:
-        embed_model = SentenceTransformer("all-MiniLM-L6-v2")
-        doc_embeddings = embed_model.encode(documents)
-        dimension = doc_embeddings.shape[1]
-        index = faiss.IndexFlatL2(dimension)
-        index.add(doc_embeddings)
-    except Exception:
-        embed_model = None
-        doc_embeddings = None
-        index = None
-
-
-STOPWORDS = {
-    "a", "an", "and", "are", "as", "at", "be", "by", "for", "from", "how",
-    "i", "in", "is", "it", "of", "on", "or", "that", "the", "to", "was",
-    "what", "when", "where", "which", "who", "why", "with"
-}
-
-
-def _extract_keywords(text):
-    words = re.findall(r"[a-zA-Z0-9]+", text.lower())
-    return [w for w in words if w not in STOPWORDS and len(w) > 2]
-
-
-def _rank_documents_by_overlap(query):
-    query_keywords = set(_extract_keywords(query))
-    if not query_keywords:
-        return documents[:1]
-
+def _keyword_search(query, documents):
+    wanted = _keywords(query)
     ranked = []
-    for text in documents:
-        text_keywords = set(_extract_keywords(text))
-        score = len(query_keywords.intersection(text_keywords))
-        if score > 0:
-            ranked.append((score, text))
-
+    for document in documents:
+        title = _keywords(document["source"].removesuffix(".txt").replace("_", " "))
+        matched = wanted & (_keywords(document["text"]) | title)
+        names_topic = bool(title) and title <= wanted
+        # One shared word is not enough for a longer question: "Is time travel
+        # possible?" must not match a document that mentions "time complexity".
+        if names_topic or len(matched) >= 2 or (matched and len(wanted) == 1):
+            ranked.append((len(matched) + (2 if names_topic else 0), document))
     ranked.sort(key=lambda item: item[0], reverse=True)
-    return [text for _, text in ranked]
+    return [{**document, "score": score, "method": "keyword"} for score, document in ranked]
 
 
-def retrieve_context(query, k=1):
-    if embed_model is not None and index is not None:
-        query_vec = embed_model.encode([query])
-        _, indices = index.search(query_vec, k)
-        results = [documents[i] for i in indices[0]]
-    else:
-        results = _rank_documents_by_overlap(query)[:k]
+@lru_cache(maxsize=1)
+def _embedding_model():
+    try:
+        from sentence_transformers import SentenceTransformer
+    except ImportError as error:
+        raise RuntimeError(
+            "RETRIEVAL_MODE=embedding needs: pip install -r requirements-embeddings.txt"
+        ) from error
+    return SentenceTransformer(EMBEDDING_MODEL)
 
-    query_keywords = set(_extract_keywords(query))
-    filtered = []
 
-    for text in results:
-        text_words = set(_extract_keywords(text))
-        if query_keywords and query_keywords.intersection(text_words):
-            filtered.append(text)
+def _embedding_search(query, documents):
+    vectors = _embedding_model().encode(
+        [query] + [document["text"] for document in documents], normalize_embeddings=True
+    )
+    # Vectors are normalized, so the dot product is the cosine similarity.
+    similarities = [float(sum(a * b for a, b in zip(vectors[0], vector))) for vector in vectors[1:]]
+    ranked = sorted(zip(similarities, documents), key=lambda item: item[0], reverse=True)
+    return [
+        {**document, "score": round(score, 3), "method": "embedding"}
+        for score, document in ranked
+        if score >= MIN_SIMILARITY
+    ]
 
-    if not filtered:
-        filtered = results[:1]
 
-    return "\n".join(filtered)
+def retrieve(query, k=1, mode=RETRIEVAL_MODE, docs_dir=DOCS_DIR):
+    """Return up to k relevant documents as {source, text, score, method}."""
+    documents = load_documents(docs_dir)
+    if not documents:
+        return []
+    search = _embedding_search if mode == "embedding" else _keyword_search
+    return search(query, documents)[:k]

@@ -1,0 +1,93 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Multimodal Debate AI</title>
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'><rect width='7' height='16' fill='%231f5fbf'/><rect x='9' width='7' height='16' fill='%23b4531a'/></svg>">
+  <link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+  <header class="bar">
+    <div class="bar-inner">
+      <h1>Multimodal Debate AI</h1>
+      <div class="tabs" role="tablist" aria-label="Mode">
+        <button role="tab" id="tab-debate" aria-controls="panel-debate" aria-selected="true">Debate</button>
+        <button role="tab" id="tab-image" aria-controls="panel-image" aria-selected="false" tabindex="-1">Image</button>
+      </div>
+      <button id="backend" class="backend" title="Check the connection again">Checking Ollama</button>
+    </div>
+  </header>
+
+  <main>
+    <div id="notice" class="notice" role="status" hidden></div>
+
+    <section id="panel-debate" role="tabpanel" aria-labelledby="tab-debate">
+      <form id="debate-form" class="ask">
+        <label for="question">What should they debate?</label>
+        <textarea id="question" rows="2" required placeholder="What is the difference between recursion and iteration?"></textarea>
+        <div class="controls">
+          <label>Model <select id="debate-model"></select></label>
+          <label>Rounds <select id="rounds"></select></label>
+          <span class="spacer"></span>
+          <button type="button" id="stop" class="plain" hidden>Stop</button>
+          <button type="submit" id="start" class="primary">Start debate</button>
+        </div>
+      </form>
+
+      <div id="debate-empty" class="empty">
+        <p>A logical agent and a creative agent each answer your question. A critic reviews both, they revise, and a judge picks the stronger answer after every round.</p>
+        <p>Everything runs on your machine, so a full debate can take a few minutes.</p>
+        <div class="examples" aria-label="Example questions">
+          <button type="button" class="plain">Why does binary search need sorted data?</button>
+          <button type="button" class="plain">How does temperature change an LLM's output?</button>
+          <button type="button" class="plain">Should a small team start with a monolith or microservices?</button>
+        </div>
+      </div>
+
+      <div id="debate-status" class="progress" role="status" hidden></div>
+      <div id="debate-error" class="error" role="alert" hidden></div>
+      <div id="debate-output"></div>
+    </section>
+
+    <section id="panel-image" role="tabpanel" aria-labelledby="tab-image" hidden>
+      <form id="image-form" class="image-grid">
+        <div>
+          <label id="drop" class="drop">
+            <input type="file" id="image-file" accept="image/*">
+            <img id="preview" alt="Selected image" hidden>
+            <span id="drop-text">Choose an image or drop one here</span>
+          </label>
+          <p class="samples">Or use a sample:
+            <button type="button" class="plain" data-sample="dog.png">Dog</button>
+            <button type="button" class="plain" data-sample="chart.png">Chart</button>
+          </p>
+        </div>
+        <div>
+          <fieldset class="modes">
+            <legend>What should the model do?</legend>
+            <label><input type="radio" name="mode" value="describe" checked> <span>Describe the image</span></label>
+            <label><input type="radio" name="mode" value="ocr"> <span>Read text (OCR)</span></label>
+            <label><input type="radio" name="mode" value="qa"> <span>Answer a question</span></label>
+            <label><input type="radio" name="mode" value="classify"> <span>Classify the image type</span></label>
+            <label><input type="radio" name="mode" value="chart"> <span>Analyze a chart</span></label>
+          </fieldset>
+          <div id="image-question-row" hidden>
+            <label for="image-question">Question <span id="image-question-hint"></span></label>
+            <input type="text" id="image-question">
+          </div>
+          <div class="controls">
+            <label>Model <select id="image-model"></select></label>
+            <span class="spacer"></span>
+            <button type="submit" id="analyze" class="primary">Analyze image</button>
+          </div>
+          <div id="image-status" class="progress" role="status" hidden></div>
+          <div id="image-error" class="error" role="alert" hidden></div>
+          <div id="image-output"></div>
+        </div>
+      </form>
+    </section>
+  </main>
+  <script src="/static/app.js"></script>
+</body>
+</html>
